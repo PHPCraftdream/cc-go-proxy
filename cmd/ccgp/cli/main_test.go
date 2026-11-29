@@ -792,7 +792,7 @@ func loadTemplate(t *testing.T) *config.Config {
 }
 
 // The generated z.ai block in the default config must be exactly the preset:
-// Fable -> glm-5.3, everything else -> glm-5.3-flash, 1M windows.
+// Fable gets the full model, everything else the fast one, 1M windows.
 func TestTemplateZAIMatchesPreset(t *testing.T) {
 	cfg := loadTemplate(t)
 	pf := cfg.Profiles["zai"]
@@ -812,10 +812,18 @@ func TestTemplateZAIMatchesPreset(t *testing.T) {
 	if r, _ := cfg.ForProfile("zai", "key"); r == nil || r.ProviderType != config.ProviderTypeAnthropicCompat || r.OpenAIAPIKey != "key" {
 		t.Errorf("ForProfile(zai) = %+v", r)
 	}
-	if m, ok := (&config.Config{ModelRules: pf.Models}).ResolveModel("claude-opus-5-5"); !ok || m != "glm-5.3-flash" {
+	wantModel := func(match string) string {
+		for _, r := range preset.ZAI.Rules {
+			if r.Match == match {
+				return r.Model
+			}
+		}
+		return ""
+	}
+	if m, ok := (&config.Config{ModelRules: pf.Models}).ResolveModel("claude-opus-5-5"); !ok || m != wantModel("*opus*") {
 		t.Errorf("opus -> %q", m)
 	}
-	if m, _ := (&config.Config{ModelRules: pf.Models}).ResolveModel("claude-fable-5-1"); m != "glm-5.3" {
+	if m, _ := (&config.Config{ModelRules: pf.Models}).ResolveModel("claude-fable-5-1"); m != wantModel("*fable*") {
 		t.Errorf("fable -> %q", m)
 	}
 }

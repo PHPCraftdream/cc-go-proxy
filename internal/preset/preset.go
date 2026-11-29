@@ -22,13 +22,13 @@ type Preset struct {
 }
 
 // ZAI is z.ai's GLM family behind its Anthropic-compatible endpoint
-// (https://api.z.ai/api/anthropic). Per docs.z.ai, glm-5.3 and glm-5.3-flash
-// have a 1M context window (128K max output for glm-5.3). Fable gets the
-// full model; Opus and everything below it the fast one.
+// (https://api.z.ai/api/anthropic). Per docs.z.ai, glm-5.4 and glm-5.3-flash
+// have a 1M context window. Fable gets the full model; Opus and everything
+// below it the fast one.
 var ZAI = Preset{
 	Name: "zai",
 	Rules: []config.ModelRule{
-		{Match: "*fable*", Model: "glm-5.3", ContextWindow: 1_000_000},
+		{Match: "*fable*", Model: "glm-5.4", ContextWindow: 1_000_000},
 		{Match: "*opus*", Model: "glm-5.3-flash", ContextWindow: 1_000_000},
 		{Match: "*sonnet*", Model: "glm-5.3-flash", ContextWindow: 1_000_000},
 		{Match: "*haiku*", Model: "glm-5.3-flash", ContextWindow: 1_000_000},

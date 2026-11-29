@@ -268,14 +268,24 @@ func TestLaunchClaudeAPIPassesItsKey(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-parent")
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "token-parent")
 	t.Setenv("ANTHROPIC_BASE_URL", "https://parent.example")
+	// The user's own settings, not endpoint or credential: they stay.
+	t.Setenv("ANTHROPIC_MODEL", "claude-opus-5-5")
+	t.Setenv("ANTHROPIC_CUSTOM_HEADERS", "x-team: a")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-parent")
+	// What a ccgp gateway session around this test would carry; none of it may
+	// reach the profile's own Claude Code.
+	t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "1000000")
+	t.Setenv("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "70")
+	t.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
+	t.Setenv("CLAUDE_CODE_AUTO_MODE_SERVER", "1")
 
 	got := launchedEnv(t, out, 3, core.Launch("api", []string{"--foo", "bar"}))
 	base, err := common.ClaudeHomeBase()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ARGS=--foo bar", "ANTHROPIC_API_KEY=sk-ant-profile", "CLAUDE_CONFIG_DIR=" + filepath.Join(base, "api")} {
+	for _, want := range []string{"ARGS=--foo bar", "ANTHROPIC_API_KEY=sk-ant-profile", "CLAUDE_CONFIG_DIR=" + filepath.Join(base, "api"),
+		"ANTHROPIC_MODEL=claude-opus-5-5", "ANTHROPIC_CUSTOM_HEADERS=x-team: a"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("claude's environment lacks %q:\n%s", want, got)
 		}
@@ -369,7 +379,7 @@ func TestLaunchClaudeAndClaudeAPIDoNotShareCredentials(t *testing.T) {
 
 func TestOwnEnvAddsTheProfilesKeyAfterTheDrop(t *testing.T) {
 	env := []string{"PATH=/bin", "ANTHROPIC_API_KEY=parent", "ANTHROPIC_BASE_URL=https://parent", "CLAUDE_CONFIG_DIR=/users/own"}
-	joined := strings.Join(core.OwnEnv(env, "/profile/api", "ANTHROPIC_API_KEY=own", "ANTHROPIC_BASE_URL=https://gw"), "\n")
+	joined := strings.Join(core.OwnEnv(env, "/profile/api", false, "ANTHROPIC_API_KEY=own", "ANTHROPIC_BASE_URL=https://gw"), "\n")
 	for _, bad := range []string{"parent", "/users/own"} {
 		if strings.Contains(joined, bad) {
 			t.Errorf("%q survived:\n%s", bad, joined)
@@ -700,7 +710,11 @@ func TestLaunchOwnRunsClaudeDirectly(t *testing.T) {
 	out := fakeClaude(t)
 	t.Setenv("ANTHROPIC_API_KEY", "sk-official")
 	t.Setenv("ANTHROPIC_BASE_URL", "https://official.example")
+	// A gateway session's model pick must not override the user's own.
+	t.Setenv("ANTHROPIC_MODEL", "claude-opus-5-5")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-official")
+	t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "1000000")
+	t.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
 
 	err := core.Launch("work", []string{"--foo", "bar"})
 	var ee common.ExitError

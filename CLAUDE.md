@@ -44,7 +44,10 @@ Guidance for Claude Code when working in this repository.
   refreshes the managed mappings of that provider's profiles. Secrets go through `securefile.WriteFile`.
 - Rotated OAuth refresh tokens are persisted before use (`Session.refreshLocked`).
 - The API key of a `claude_api` profile goes only into the environment of that profile's `claude` process, after the
-  parent's `ANTHROPIC_*` / OAuth / cloud-auth variables were dropped (`ownEnv`); never into the proxy, a log or a listing.
+  parent's endpoint / OAuth / cloud-auth variables and the gateway session's own session-scoped variables
+  (compaction window and percent, MCP / Auto-mode servers: one list with what `CompactEnv` / `gatewayDefaults` set) were
+  dropped (`core.OwnEnv`; a profile of type `claude` drops every `ANTHROPIC_*`, a `claude_api` one keeps the user's
+  other ones); never into the proxy, a log or a listing.
 - Codex backend calls happen before streaming starts so upstream HTTP status reaches the client.
 - The user's own Claude Code dir is only read, except `ccgp --send ... claude` / `ccgp --export`, which may add or
   extend files under `projects/` (append-only rule in `sessions.syncFile`; diverged data is left alone, unless `--fork` writes it under a new id or

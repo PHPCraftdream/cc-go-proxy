@@ -326,9 +326,10 @@ example one per Anthropic account:
 - **Never copied:** `.claude.json` (so no account, `userID`, project list or MCP server settings), `.credentials.json`,
   sessions and projects, history, todos, anything else. A first launch does not seed a session either (unlike the
   proxy profiles); move one on purpose with [`ccgp --send`](sessions.md) if you want it.
-- The variables of the parent that choose an endpoint or a credential (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
-  `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, Bedrock, Vertex, Foundry) are dropped, so the profile can only use
-  the account you sign in with.
+- The variables of the parent that choose an endpoint or a credential (every `ANTHROPIC_*` variable,
+  `CLAUDE_CODE_OAUTH_TOKEN`, Bedrock, Vertex, Foundry) and the session variables a ccgp gateway session sets (compaction
+  window and percent, claude.ai connectors, Auto-mode server) are dropped, so the profile can only use the account you
+  sign in with.
 - You sign in yourself: the first `ccgp work` shows Claude Code's own sign-in, or type `/login`. The login lives in the
   profile's directory only; ccgp never reads, copies or stores it, and a login made there is kept between launches.
   `--profile list` shows `signed in inside Claude Code` once the directory holds one.
@@ -349,8 +350,10 @@ URL token) with these differences:
 - The server is the provider's `base_url`; absent, it is the official one, `https://api.anthropic.com`, and ccgp sets
   nothing. A `base_url` is passed as `ANTHROPIC_BASE_URL` and must be an `http(s)` URL (the loader checks it).
   `ccgp --provider set api base_url URL` and `unset` change it.
-- The parent's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN` and the
-  Bedrock / Vertex / Foundry switches are dropped before the profile's own key and server are added.
+- The parent's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, the
+  Bedrock / Vertex / Foundry switches and the session variables a ccgp gateway session sets (compaction window and
+  percent, claude.ai connectors, Auto-mode server) are dropped before the profile's own key and server are added. Your
+  other `ANTHROPIC_*` settings (custom headers, model pins) stay.
 - `--login`, `--logout`, `--provider set base_url|api_key_env` apply to it; `models`, `default_model`, `context_window`,
   `compact_percent`, `proxy`, `effort_map` and peak hours do not (the loader rejects them), nor do `--model`, `--window`,
   `--models apply`, `--which`, `--peak` and `--connections proxy … provider|profile`.

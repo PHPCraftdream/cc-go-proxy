@@ -94,13 +94,17 @@ Requests go to `https://api.z.ai/api/anthropic` unconverted: only the model is m
 in the system prompt is corrected. `ccgp --models apply zai` (also run when the key is saved) writes the
 built-in preset:
 
+<!-- ccgp:preset:zai begin -->
 | Claude tier | z.ai model | Context |
 | --- | --- | --- |
-| Fable | `glm-5.3` | 1M |
+| Fable | `glm-5.4` | 1M |
 | Opus, Sonnet, Haiku, anything else | `glm-5.3-flash` | 1M |
 
 z.ai has three effort levels, so Claude Code's five are converted by the provider's `effort_map`:
-`low` → `low`, `medium` → `high`, `high` / `xhigh` / `max` → `max`. Any `anthropic_compat` provider can set its own.
+`low` → `low`, `medium` → `high`, `high` / `xhigh` / `max` → `max`.
+<!-- ccgp:preset:zai end -->
+
+Any `anthropic_compat` provider can set its own `effort_map`.
 `count_tokens` is forwarded; if an endpoint lacks it, a length estimate keeps Claude Code working.
 
 If your z.ai plan counts usage higher at some hours, tell ccgp and it refuses z.ai requests then, with a notice in the
@@ -151,7 +155,9 @@ ccgp --provider set api api_key_env MY_ANTHROPIC_KEY           # or read the key
 two variables of its own: `ANTHROPIC_API_KEY` (the profile's key) and, only when the provider has a `base_url`,
 `ANTHROPIC_BASE_URL`. Everything else that selects an endpoint or a credential in the parent's environment
 (`ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, Bedrock, Vertex, Foundry, and the parent's own `ANTHROPIC_API_KEY` /
-`ANTHROPIC_BASE_URL`) is dropped, so one profile never sees another's key. Without a `base_url` Claude Code uses its own
+`ANTHROPIC_BASE_URL`) is dropped, so one profile never sees another's key; so are the session variables a ccgp gateway
+session sets (compaction window and percent, claude.ai connectors, Auto-mode server), which would misguide the real
+Claude Code. Your other `ANTHROPIC_*` settings (custom headers, model pins) stay. Without a `base_url` Claude Code uses its own
 default, the official server. The key is in `claude`'s environment, as with any `ANTHROPIC_API_KEY` set by hand.
 
 The profile takes no `models`, `default_model`, `context_window`, `compact_percent`, `proxy`, `effort_map` or peak

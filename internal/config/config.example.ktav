@@ -157,13 +157,13 @@ profiles: [
     {
         name: zai
         provider: zai
-        ## Fable -> glm-5.3, Opus and everything below -> glm-5.3-flash (1M windows).
+        ## Fable -> glm-5.4, Opus and everything below -> glm-5.3-flash (1M windows).
         ## Run `ccgp --models apply zai` to refresh these from the built-in preset.
         ## ccgp:managed-models begin zai
         models: [
             {
                 match: *fable*
-                model: glm-5.3
+                model: glm-5.4
                 context_window: 1000000
             }
             {
