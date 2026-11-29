@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,13 +162,21 @@ func TestOwnEnvDropsEveryOfficialCredential(t *testing.T) {
 		"ANTHROPIC_API_KEY=k",
 		"ANTHROPIC_AUTH_TOKEN=t",
 		"ANTHROPIC_BASE_URL=https://x",
+		// A gateway session's model pick and compaction window must not shape
+		// the profile's own Claude Code (regression: they leaked through).
+		"ANTHROPIC_MODEL=claude-opus-5-5",
+		"CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000",
+		"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70",
+		"ANTHROPIC_CUSTOM_HEADERS=x: y",
+		"CLAUDE_CODE_AUTO_MODE_SERVER=1",
+		"ENABLE_CLAUDEAI_MCP_SERVERS=false",
 		"CLAUDE_CODE_OAUTH_TOKEN=o",
 		"CLAUDE_CODE_USE_BEDROCK=1",
 		"CLAUDE_CONFIG_DIR=/users/own",
 		"KEEP=1",
 	}
-	joined := strings.Join(OwnEnv(env, "/profile/work"), "\n")
-	for _, bad := range []string{"ANTHROPIC_", "OAUTH", "BEDROCK", "/users/own"} {
+	joined := strings.Join(OwnEnv(env, "/profile/work", true), "\n")
+	for _, bad := range []string{"ANTHROPIC_", "OAUTH", "BEDROCK", "AUTO_COMPACT", "AUTOCOMPACT", "MCP_SERVERS", "AUTO_MODE_SERVER", "/users/own"} {
 		if strings.Contains(joined, bad) {
 			t.Errorf("%q survived:\n%s", bad, joined)
 		}
@@ -180,6 +189,63 @@ func TestOwnEnvDropsEveryOfficialCredential(t *testing.T) {
 	// No gateway is set up: the session talks to Claude directly.
 	if strings.Contains(joined, "ENABLE_CLAUDEAI_MCP_SERVERS") {
 		t.Errorf("gateway defaults leaked into a Claude profile:\n%s", joined)
+	}
+}
+
+// A claude_api profile drops what selects an account or endpoint and what a
+// gateway session sets, but keeps the user's own other settings.
+func TestOwnEnvOfAnAPIProfileKeepsTheUsersOwnSettings(t *testing.T) {
+	env := []string{
+		"PATH=/bin",
+		"ANTHROPIC_API_KEY=k",
+		"ANTHROPIC_AUTH_TOKEN=t",
+		"ANTHROPIC_BASE_URL=https://x",
+		"CLAUDE_CODE_OAUTH_TOKEN=o",
+		"CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000",
+		"ANTHROPIC_CUSTOM_HEADERS=x: y",
+		"ANTHROPIC_DEFAULT_SONNET_MODEL=pin",
+		"CLAUDE_CODE_AUTO_COMPACT=1", // not set by ccgp: the user's own
+	}
+	got := OwnEnv(env, "/profile/api", false)
+	joined := strings.Join(got, "\n")
+	for _, bad := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "OAUTH", "AUTO_COMPACT_WINDOW"} {
+		if strings.Contains(joined, bad) {
+			t.Errorf("%q survived:\n%s", bad, joined)
+		}
+	}
+	for _, want := range []string{"PATH=/bin", "ANTHROPIC_CUSTOM_HEADERS=x: y", "ANTHROPIC_DEFAULT_SONNET_MODEL=pin", "CLAUDE_CODE_AUTO_COMPACT=1", "CLAUDE_CONFIG_DIR=/profile/api"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("%q lost:\n%s", want, joined)
+		}
+	}
+}
+
+// Whatever ccgp adds to a gateway session, a real Claude Code started from it
+// must not inherit (the lists must not drift apart).
+func TestOwnEnvDropsEverythingAGatewaySessionSets(t *testing.T) {
+	pf := &config.Profile{
+		Models:         []config.ModelRule{{Match: "*", Model: "m", ContextWindow: 500_000}},
+		CompactPercent: 80,
+	}
+	base := []string{"PATH=/bin"}
+	session := CompactEnv(ClaudeEnv(base, "http://127.0.0.1:1/call/t", "/cfg"), pf, "sonnet")
+	var set []string
+	for _, kv := range session {
+		if !slices.Contains(base, kv) {
+			set = append(set, kv)
+		}
+	}
+	if len(set) < 6 {
+		t.Fatalf("the gateway session sets only %v", set)
+	}
+	for _, drop := range []bool{false, true} {
+		joined := strings.Join(OwnEnv(session, "/own", drop), "\n")
+		for _, kv := range set {
+			k, _, _ := strings.Cut(kv, "=")
+			if k != "CLAUDE_CONFIG_DIR" && strings.Contains(joined, k+"=") {
+				t.Errorf("dropAnthropic=%v: %s survived:\n%s", drop, k, joined)
+			}
+		}
 	}
 }
 

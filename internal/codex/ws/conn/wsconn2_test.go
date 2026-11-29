@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,12 +21,67 @@ import (
 	"github.com/coder/websocket"
 )
 
+// wsDiagErr keeps the diagnostics free of nil entries.
+func wsDiagErr(err error) any {
+	if err == nil {
+		return nil
+	}
+	return err.Error()
+}
+
+// wsDiag collects fall-only diagnostics for the keepalive test: its shrunk
+// 25 ms + 120 ms windows are wall-clock strict, so a loaded machine can exceed
+// them; the report names which side stalled (ping out, pong back, idle clock).
+type wsDiag struct {
+	mu      sync.Mutex
+	start   time.Time
+	entries []map[string]any
+}
+
+func (d *wsDiag) note(label string, value any) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.entries = append(d.entries, map[string]any{
+		"atMs":  float64(time.Since(d.start).Microseconds()) / 1000,
+		"label": label,
+		"value": value,
+	})
+}
+
+func (d *wsDiag) report(t *testing.T) {
+	t.Helper()
+	if !t.Failed() {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b, _ := json.MarshalIndent(map[string]any{
+		"subtest":    t.Name(),
+		"gomaxprocs": runtime.GOMAXPROCS(0),
+		"entries":    d.entries,
+	}, "", "  ")
+	t.Logf("[ws keepalive failure diagnostics]\n%s", b)
+}
+
 func TestWSKeepalivePongDataAndTimeout(t *testing.T) {
 	oldPing, oldPong := wsPingAfter, wsPongTimeout
 	wsPingAfter, wsPongTimeout = 25*time.Millisecond, 120*time.Millisecond
 	t.Cleanup(func() { wsPingAfter, wsPongTimeout = oldPing, oldPong })
 	for _, mode := range []string{"pong", "data", "lost"} {
 		t.Run(mode, func(t *testing.T) {
+			d := &wsDiag{start: time.Now()}
+			defer d.report(t)
+			stop := make(chan struct{})
+			defer close(stop)
+			origPing := wsPing
+			wsPing = func(c *websocket.Conn, ctx context.Context) error {
+				d.note("client ping write start", nil)
+				err := origPing(c, ctx)
+				d.note("client ping done", wsDiagErr(err))
+				return err
+			}
+			t.Cleanup(func() { wsPing = origPing })
+
 			pinged := make(chan struct{}, 4)
 			dataSent := make(chan struct{}, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +91,7 @@ func TestWSKeepalivePongDataAndTimeout(t *testing.T) {
 				ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 					InsecureSkipVerify: true,
 					OnPingReceived: func(context.Context, []byte) bool {
+						d.note("server ping received", nil)
 						select {
 						case pinged <- struct{}{}:
 						default:
@@ -68,6 +126,7 @@ func TestWSKeepalivePongDataAndTimeout(t *testing.T) {
 					for i := 0; i < 15; i++ {
 						time.Sleep(40 * time.Millisecond)
 						if err := ws.Write(ctx, websocket.MessageText, []byte(`{"type":"codex.rate_limits"}`)); err != nil {
+							d.note("server write failed", map[string]any{"i": i, "err": err.Error()})
 							t.Errorf("write activity DATA: %v", err)
 							return
 						}
@@ -87,10 +146,41 @@ func TestWSKeepalivePongDataAndTimeout(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			conn := dialWSTest(t, context.Background(), server.URL, testSession(t), &codex.Request{Model: "m"}, nil)
+			// Fall-only observer: idle-clock touches, lostAt/lostStatus, Err().
+			go func() {
+				lastTouch := conn.activity.last.Load()
+				errNoted := false
+				ticker := time.NewTicker(5 * time.Millisecond)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-stop:
+						return
+					case <-ticker.C:
+						if cur := conn.activity.last.Load(); cur != lastTouch {
+							lastTouch = cur
+							d.note("activity touch", map[string]any{
+								"atMs": float64(time.Unix(0, cur).Sub(d.start).Microseconds()) / 1000,
+							})
+						}
+						if err := conn.Err(); err != nil && !errNoted {
+							errNoted = true
+							extra := map[string]any{"err": err.Error()}
+							conn.mu.Lock()
+							if !conn.lostAt.IsZero() {
+								extra["lostStatus"] = conn.lostStatus
+							}
+							conn.mu.Unlock()
+							d.note("conn.Err()", extra)
+						}
+					}
+				}
+			}()
 			resp, err := conn.Do(ctx, []byte(`{}`))
 			if err != nil {
 				t.Fatal(err)
 			}
+			d.note("Do done", nil)
 			switch mode {
 			case "lost":
 				select {

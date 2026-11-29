@@ -110,7 +110,7 @@ func launchOwn(cfg *config.Config, profile string, claudeArgs []string) error {
 	if _, err := os.Stat(filepath.Join(configDir, ".claude.json")); err != nil && pr.Type == config.ProviderTypeClaude {
 		fmt.Fprintf(os.Stderr, "ccgp: new Claude profile %q: sign in inside Claude Code (/login); nothing of your own login is copied\n", profile)
 	}
-	return RunClaude(claude, claudeArgs, OwnEnv(os.Environ(), configDir, extra...))
+	return RunClaude(claude, claudeArgs, OwnEnv(os.Environ(), configDir, pr.Type == config.ProviderTypeClaude, extra...))
 }
 
 // apiEnv is the key and server of a claude_api provider for Claude Code's
@@ -142,15 +142,41 @@ func apiEnv(cfg *config.Config, pr *config.Provider) ([]string, error) {
 	return env, nil
 }
 
-// ownEnv points Claude Code at the profile's config dir and drops every
-// endpoint/credential variable of the parent, so the profile's own account or
-// key is the only one it can use; extra (the profile's key and server) is added
-// after the drop.
-func OwnEnv(env []string, configDir string, extra ...string) []string {
+// Session-scoped variables ccgp sets for a gateway session (CompactEnv and
+// gatewayDefaults): one list, so what OwnEnv drops is exactly what ccgp adds.
+const (
+	envCompactWindow = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+	envCompactPct    = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+)
+
+// gatewaySessionEnv would wrongly shape the real Claude Code if a gateway
+// session passed them on (a 1M gateway window over a 200K platform model
+// compacts past the model's limit).
+func gatewaySessionEnv(upper string) bool {
+	if upper == envCompactWindow || upper == envCompactPct {
+		return true
+	}
+	for _, d := range gatewayDefaults {
+		if upper == d[0] {
+			return true
+		}
+	}
+	return false
+}
+
+// OwnEnv points Claude Code at the profile's config dir and drops what could
+// give it another account, endpoint or key: the endpoint/credential variables
+// of the parent and the session variables a gateway session sets, so the
+// profile's own account or key is the only one it can use. dropAnthropic (the
+// real subscription Claude Code, type claude) drops every ANTHROPIC_* variable
+// too; a claude_api profile keeps the user's other ones (custom headers, model
+// pins). extra (the profile's key and server) is added after the drop.
+func OwnEnv(env []string, configDir string, dropAnthropic bool, extra ...string) []string {
 	out := make([]string, 0, len(env)+1+len(extra))
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if claudehome.IsAuthEnv(k) || strings.EqualFold(k, "CLAUDE_CONFIG_DIR") {
+		upper := strings.ToUpper(k)
+		if (dropAnthropic && strings.HasPrefix(upper, "ANTHROPIC_")) || claudehome.IsAuthEnv(k) || gatewaySessionEnv(upper) || upper == "CLAUDE_CONFIG_DIR" {
 			continue
 		}
 		out = append(out, kv)
@@ -184,13 +210,13 @@ func CompactEnv(env []string, pf *config.Profile, mainModel string) []string {
 		}
 		return false
 	}
-	if !has("CLAUDE_CODE_AUTO_COMPACT_WINDOW") {
+	if !has(envCompactWindow) {
 		// Claude Code accepts 100k-1M and warns on anything else.
 		window = min(max(window, minCompactWindow), maxCompactWindow)
-		env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW="+strconv.FormatInt(window, 10))
+		env = append(env, envCompactWindow+"="+strconv.FormatInt(window, 10))
 	}
-	if pf.CompactPercent > 0 && !has("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE") {
-		env = append(env, "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="+strconv.FormatInt(pf.CompactPercent, 10))
+	if pf.CompactPercent > 0 && !has(envCompactPct) {
+		env = append(env, envCompactPct+"="+strconv.FormatInt(pf.CompactPercent, 10))
 	}
 	return env
 }

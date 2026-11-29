@@ -9,6 +9,10 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+### Changed
+- The built-in z.ai preset maps Fable to `glm-5.4` (1M context); Opus and below stay on `glm-5.3-flash`, and
+  existing configs keep their mapping until `ccgp --models apply zai` refreshes it.
+
 ### Added
 - `codex.client_version` in `config.ktav`: the Codex CLI version presented to the Codex backend (model catalog and
   the `User-Agent` of model requests) now comes only from the config. ccgp writes its built-in default there on first
@@ -27,6 +31,10 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 - `ccgp --update` no longer fails on Windows with `cannot move the old binary aside: Access is denied` when a process
   started before the previous update (an open Claude Code session) still holds `ccgp.exe.old`: the current binary then
   goes aside as `ccgp.exe.old-<time>`, and leftovers of earlier updates are removed once nothing holds them.
+- A profile of type `claude` or `claude_api` started from inside a ccgp gateway session no longer inherits that
+  session's compaction window and percent, claude.ai connector switch and Auto-mode server setting (a 1M gateway window
+  over a 200K platform model compacted past the model's limit). A `claude` profile also drops every `ANTHROPIC_*`
+  variable; a `claude_api` profile keeps your other ones (custom headers, model pins).
 
 ## [0.2.1] - 2026-11-17
 
