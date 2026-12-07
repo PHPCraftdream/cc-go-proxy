@@ -3,8 +3,11 @@ package cfgedit
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 )
@@ -687,5 +690,83 @@ func TestEditFileKeepsEveryBackup(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(second); string(b) != string(afterFirst) {
 		t.Error("second backup does not hold the state before the second edit")
+	}
+}
+
+// An editor started while another is between its read and its write must wait:
+// the server (mappings) and the CLI (speed rules) edit one file from two
+// processes, and a stale copy written last would erase the other's change.
+func TestEditorsWaitForEachOther(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.ktav")
+	if err := os.WriteFile(p, config.DefaultTemplate(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	ranInside := false
+	_, err := EditFile(p, func(text string) (string, error) {
+		go func() { done <- ApplyManaged(p, "codex", sampleManaged) }()
+		select {
+		case <-done:
+			ranInside = true
+		case <-time.After(300 * time.Millisecond):
+		}
+		return text + "\n## edited by the cli\n", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ranInside {
+		t.Fatal("ApplyManaged ran between the read and the write of EditFile")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if !strings.Contains(string(b), "## edited by the cli") || !strings.Contains(string(b), "model: gpt-6.1-sol") {
+		t.Errorf("one of the two changes was lost:\n%s", b)
+	}
+}
+
+// Many editors at once: every change survives.
+func TestConcurrentEditorsLoseNothing(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.ktav")
+	if err := os.WriteFile(p, config.DefaultTemplate(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const editors = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, editors+4)
+	for i := 0; i < editors; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := EditFile(p, func(text string) (string, error) {
+				return text + "\n## change " + strconv.Itoa(i) + "\n", nil
+			})
+			errs <- err
+		}()
+	}
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- ApplyManaged(p, "codex", sampleManaged)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(p)
+	for i := 0; i < editors; i++ {
+		if want := "## change " + strconv.Itoa(i) + "\n"; !strings.Contains(string(b), want) {
+			t.Errorf("change %d was lost", i)
+		}
+	}
+	if !strings.Contains(string(b), "model: gpt-6.1-sol") {
+		t.Error("the mapping was lost")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/PHPCraftdream/cc-go-proxy/internal/claudehome/dirlock"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/cfgtext"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/peak"
@@ -243,11 +244,28 @@ func RemoveProfileText(text, profile string, removeProvider bool) (string, error
 	return strings.Join(out, "\n"), nil
 }
 
+// configLockFile sits next to the config and is never removed.
+const configLockFile = ".ccgp-config.lock"
+
+// lockConfig takes the cross-process lock of the config file's directory and
+// returns its release. Every editor holds it for the whole read-modify-write
+// cycle, so the server (model mappings, client version) and the CLI cannot
+// overwrite each other's change with a stale copy. Not reentrant: an edit
+// callback must not call another locking function of this package.
+func lockConfig(path string) (func(), error) {
+	return dirlock.LockPath(filepath.Join(filepath.Dir(path), configLockFile))
+}
+
 // EditFile applies edit to the config file, validating the result with the
 // real loader before touching the original. The original is kept as
 // <path>.bak-<timestamp>; the backup path is returned ("" when edit was a
 // no-op).
 func EditFile(path string, edit func(string) (string, error)) (backup string, err error) {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	old, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

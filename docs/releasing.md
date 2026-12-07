@@ -18,7 +18,7 @@ no version file to edit. Versions are never bumped automatically.
    `## [Unreleased]` above it). The section becomes the release notes.
 2. Merge to `main` and wait for CI (tests on Linux and Windows, lint, license check, cross-compile vet).
 3. Optional dry run: **Actions → Release → Run workflow**. It builds and packs everything and runs
-   `npm publish --dry-run`; it creates no release and publishes nothing.
+   `npm publish --dry-run`; it creates no release and publishes nothing. Only the push of a tag publishes: a manual run is a dry run on any ref, a tag too.
 4. Tag and push:
    ```sh
    git tag vX.Y.Z
