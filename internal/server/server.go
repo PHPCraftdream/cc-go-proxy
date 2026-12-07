@@ -37,7 +37,7 @@ import (
 
 // ProxyVersion is the version of the proxy. Release builds set it from the
 // tag: -ldflags "-X github.com/PHPCraftdream/cc-go-proxy/internal/server.ProxyVersion=1.2.3".
-var ProxyVersion = "0.1.0"
+var ProxyVersion = "0.3.0"
 
 // appConfig sets the request body cap from listen.max_body_mb: a long Claude
 // Code conversation resends its whole history on every call, so fiber's 4 MiB

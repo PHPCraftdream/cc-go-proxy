@@ -433,7 +433,7 @@ screen of its own, and a sign-in or an update gets the terminal.
 ### The command line and the interface cover each other
 
 Whatever a command can do the interface can, and whatever the interface offers a command offers, down to single
-settings (`ccgp --profile set zai default_model glm-5.3`, `ccgp --provider set zai base_url …`). The only commands
+settings (`ccgp --profile set zai default_model glm-5.4`, `ccgp --provider set zai base_url …`). The only commands
 the interface does not have are `--serve` (it runs the server in the foreground), `--completion` (a script for the
 shell), `--help` (every screen shows its keys) and the flag that starts the interface itself. A test
 (`cmd/ccgp/tui/parity_test.go`) crawls every screen and every command and fails when either side has something the other
