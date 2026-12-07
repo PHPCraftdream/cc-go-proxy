@@ -9,6 +9,8 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Changed
 - The built-in z.ai preset maps Fable to `glm-5.4` (1M context); Opus and below stay on `glm-5.3-flash`, and
   existing configs keep their mapping until `ccgp --models apply zai` refreshes it.
@@ -622,6 +624,7 @@ First release of ccgp as an independent project.
 - Parallel requests no longer share one connection: they are spread over 7 connections per backend, so one
   busy connection does not slow down the others.
 
-[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.1.0...v0.2.1
 [0.1.0]: https://github.com/PHPCraftdream/cc-go-proxy/releases/tag/v0.1.0
