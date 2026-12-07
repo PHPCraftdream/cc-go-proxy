@@ -151,3 +151,48 @@ func read(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+func TestLockPathWaitsForReleaseAndKeepsTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".x.lock")
+	unlock, err := LockPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acquired := make(chan func(), 1)
+	go func() {
+		next, err := LockPath(path)
+		if err != nil {
+			t.Error(err)
+			next = func() {}
+		}
+		acquired <- next
+	}()
+	select {
+	case next := <-acquired:
+		next()
+		unlock()
+		t.Fatal("the lock was taken while another holder had it")
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case next := <-acquired:
+		next()
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiting holder never got the lock")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the lock file was removed: %v", err)
+	}
+}
+
+func TestLockPathRefusesANonFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dir.lock")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if unlock, err := LockPath(path); err == nil {
+		unlock()
+		t.Fatal("a directory was taken as a lock file")
+	}
+}

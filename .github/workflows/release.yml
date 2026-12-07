@@ -56,12 +56,15 @@ jobs:
     - name: Work out the version
       id: v
       env:
+        EVENT: ${{ github.event_name }}
         REF_TYPE: ${{ github.ref_type }}
         REF_NAME: ${{ github.ref_name }}
         INPUT_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
-        if [ "$REF_TYPE" = tag ]; then
+        # Only the push of a tag publishes. A manual run is always a dry run, even
+        # when started on an existing tag (it would overwrite that release's assets).
+        if [ "$EVENT" = push ] && [ "$REF_TYPE" = tag ]; then
           tag="$REF_NAME"
           publish=true
         else

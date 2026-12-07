@@ -54,6 +54,11 @@ func ManagedMarkers(profile string) (begin, end string) {
 // ApplyManaged replaces the managed block of profile in the config file at
 // path. It fails without touching the file when the markers are missing.
 func ApplyManaged(path, profile string, m ManagedModels) error {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -180,6 +185,11 @@ func AddManaged(text, profile string) (string, error) {
 // EnsureManaged adds a managed block to profile in the file at path when it
 // has none. It reports whether the file was changed.
 func EnsureManaged(path, profile string) (added bool, err error) {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return false, err

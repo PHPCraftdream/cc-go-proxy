@@ -35,6 +35,9 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
   session's compaction window and percent, claude.ai connector switch and Auto-mode server setting (a 1M gateway window
   over a 200K platform model compacted past the model's limit). A `claude` profile also drops every `ANTHROPIC_*`
   variable; a `claude_api` profile keeps your other ones (custom headers, model pins).
+- The server (model mappings, `codex.client_version`) and the CLI (`--speed`, `--peak`, `--profile`, …) no longer erase each
+  other's change to `config.ktav`: every editor now holds a cross-process lock (`.ccgp-config.lock` next to the config)
+  for its whole read-modify-write cycle.
 
 ## [0.2.1] - 2026-11-17
 

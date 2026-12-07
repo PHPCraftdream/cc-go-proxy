@@ -42,6 +42,8 @@ Guidance for Claude Code when working in this repository.
   `config/cfgedit/settings.go`) is seeded with the built-in default on first use and raised (never lowered) by
   `--models apply`, the login refresh and the server when the backend asks for a newer client; the server then also
   refreshes the managed mappings of that provider's profiles. Secrets go through `securefile.WriteFile`.
+  Every editor (`EditFile`, `ApplyManaged`, `EnsureManaged`) holds the cross-process lock `.ccgp-config.lock` (`dirlock.LockPath`) for its
+  whole read-modify-write cycle, so the server and the CLI never overwrite each other's change; it is not reentrant.
 - Rotated OAuth refresh tokens are persisted before use (`Session.refreshLocked`).
 - The API key of a `claude_api` profile goes only into the environment of that profile's `claude` process, after the
   parent's endpoint / OAuth / cloud-auth variables and the gateway session's own session-scoped variables

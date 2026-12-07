@@ -1,5 +1,6 @@
-// Package dirlock serializes the preparation of one profile directory across
-// processes, with a lock file that stays in the directory.
+// Package dirlock serializes work across processes with a lock file that stays
+// in place: the preparation of one profile directory (Lock) and any other
+// read-modify-write cycle on a file (LockPath).
 package dirlock
 
 import (
@@ -62,7 +63,13 @@ func Lock(src, dst string) (func(), error) {
 	if err := os.MkdirAll(dst, 0o700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dst, destinationLockFile)
+	return LockPath(filepath.Join(dst, destinationLockFile))
+}
+
+// LockPath takes the lock of the lock file at path (created when missing),
+// waiting for another holder, and returns the function that releases it. It
+// refuses a lock file that is not a plain file. The file is never removed.
+func LockPath(path string) (func(), error) {
 	if st, err := os.Lstat(path); err == nil {
 		if !st.Mode().IsRegular() {
 			return nil, fmt.Errorf("claudehome: unsafe lock file: %s", path)

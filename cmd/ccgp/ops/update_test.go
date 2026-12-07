@@ -682,3 +682,21 @@ func TestUpdateFlowBrokenMemberLeavesTheInstallAlone(t *testing.T) {
 		}
 	}
 }
+
+// Only the push of a tag may publish: a manual run started on an existing tag
+// must stay a dry run, or it would overwrite that release's assets.
+func TestReleaseWorkflowPublishesOnlyOnATagPush(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{"EVENT: ${{ github.event_name }}", `[ "$EVENT" = push ] && [ "$REF_TYPE" = tag ]`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("release.yml lacks %q", want)
+		}
+	}
+	if strings.Contains(text, `if [ "$REF_TYPE" = tag ]`) {
+		t.Error("release.yml decides to publish by the ref type alone")
+	}
+}
