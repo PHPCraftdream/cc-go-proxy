@@ -3,16 +3,16 @@ module github.com/PHPCraftdream/cc-go-proxy
 go 1.26.0
 
 require (
-	github.com/charmbracelet/bubbletea v1.3.10
-	github.com/charmbracelet/lipgloss v1.1.0
-	github.com/coder/websocket v1.8.15
-	github.com/gofiber/fiber/v2 v2.52.15
+	github.com/charmbracelet/bubbletea v1.3.11
+	github.com/charmbracelet/lipgloss v1.1.1
+	github.com/coder/websocket v1.8.16
+	github.com/gofiber/fiber/v2 v2.52.16
 	github.com/joho/godotenv v1.5.1
-	github.com/klauspost/compress v1.20.3
+	github.com/klauspost/compress v1.20.5
 	github.com/ktav-lang/golang v0.8.1
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261027005312-1da6254a58cf
-	golang.org/x/sys v0.49.0
-	golang.org/x/term v0.47.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 )
 
 require (
