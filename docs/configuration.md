@@ -53,7 +53,7 @@ connections.active: 7
 connections.total: 10
 ## connections.proxy: socks5://127.0.0.1:1080
 
-codex.client_version:: 0.169.0
+codex.client_version:: 0.177.3
 
 providers: [
     {
@@ -190,7 +190,7 @@ and the server log show it as `***`.
 
 The Codex CLI version ccgp presents to the Codex backend: in the model catalog request (`client_version`, the
 `version` header) and in the `User-Agent` of every model request, as the official client does
-(`codex_cli_rs/0.169.0 (ccgp)`). The backend lists a model generation only to a client at least as new as the one
+(`codex_cli_rs/0.177.3 (ccgp)`). The backend lists a model generation only to a client at least as new as the one
 that brought it: with too old a version the newest models are simply missing from the catalog, and `--models apply`
 maps Claude's tiers to the previous ones.
 

@@ -38,7 +38,7 @@ connections.total: 10
 ## raises it by itself when the backend asks for a newer client and when
 ## `ccgp --models apply` (or a login) finds a newer Codex CLI release; it never
 ## lowers it. The running server picks a change up without a restart.
-codex.client_version:: 0.169.0
+codex.client_version:: 0.177.3
 
 ## A real Claude Code with an account of its own (no proxy, a clean config directory) is
 ## created with `ccgp --profile add work --type claude`, which adds to providers:
@@ -116,7 +116,7 @@ profiles: [
         models: [
             {
                 match: *fable*
-                model: gpt-6.2-astra
+                model: gpt-6.3-astra
                 context_window: 922000
             }
             {

@@ -46,8 +46,9 @@ func (p *Profile) EffectiveFast(family string, clientFast bool) bool {
 // DefaultCodexClientVersion is the Codex CLI version ccgp presents to the Codex
 // backend until config.ktav holds its own `codex.client_version` (written there
 // on first use). The backend lists a model generation only to a client at
-// least as new as the one that brought it (gpt-6.2-* needs 0.169.0).
-const DefaultCodexClientVersion = "0.169.0"
+// least as new as the one that brought it (gpt-6.2-* needs 0.169.0; 0.177.3
+// is the release the catalog was seen to list gpt-6.3-astra at).
+const DefaultCodexClientVersion = "0.177.3"
 
 var clientVersionRe = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
