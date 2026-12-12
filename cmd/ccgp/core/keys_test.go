@@ -111,14 +111,15 @@ func TestClientVersionLookupFailureKeepsTheConfigured(t *testing.T) {
 // A config without the key gets the built-in default first, then the newer release.
 func TestClientVersionSeedsThenRaises(t *testing.T) {
 	cfg, path := clientVersionConfig(t, clientVersionProviders)
-	stubLatestRelease(t, fixedRelease("0.171.0"))
+	const newer = "0.999.0" // above any default
+	stubLatestRelease(t, fixedRelease(newer))
 	var out bytes.Buffer
 	clientVersion(context.Background(), cfg, true, &out)
 	text := out.String()
-	if !strings.Contains(text, "codex.client_version "+config.DefaultCodexClientVersion+" written to") || !strings.Contains(text, "raised "+config.DefaultCodexClientVersion+" -> 0.171.0") {
+	if !strings.Contains(text, "codex.client_version "+config.DefaultCodexClientVersion+" written to") || !strings.Contains(text, "raised "+config.DefaultCodexClientVersion+" -> "+newer) {
 		t.Fatalf("output %q", text)
 	}
-	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "codex.client_version:: 0.171.0") {
+	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "codex.client_version:: "+newer) {
 		t.Errorf("config:\n%s", got)
 	}
 }

@@ -198,7 +198,7 @@ The response contains only `kind: "ccgp:model-route:v1"`, `requestedModel`, and 
 
 [cah (cc-arch-hands)](https://github.com/PHPCraftdream/cc-arch-hands) supports ccgp's model mappings: its status line,
 chat stamp and context gauge show the model a request is really routed to (`gpt-6.2-sol`, `gpt-6.1-terra`,
-`gpt-6-luna`, `gpt-6.2-astra`, `glm-5.4`, …) by ccgp's own mapping rules, not the Claude alias Claude Code sent.
+`gpt-6-luna`, `gpt-6.3-astra`, `glm-5.4`, …) by ccgp's own mapping rules, not the Claude alias Claude Code sent.
 
 ## How ccgp differs from upstream
 

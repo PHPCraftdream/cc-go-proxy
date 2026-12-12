@@ -119,7 +119,8 @@ func TestBackendAskingForNewerClientRaisesConfig(t *testing.T) {
 	})
 	h := newCodexWSTestHarness(t, backend, "http")
 	path := filepath.Join(t.TempDir(), "config.ktav")
-	text := "providers: [\n    {\n        name: codex\n        type: codex\n        base_url: " + h.backend.URL + "\n    }\n]\n" +
+	text := "codex.client_version:: 0.169.0\n" +
+		"providers: [\n    {\n        name: codex\n        type: codex\n        base_url: " + h.backend.URL + "\n    }\n]\n" +
 		"profiles: [\n    {\n        name: codex\n        provider: codex\n        ## ccgp:managed-models begin codex\n        models: [\n" +
 		"            {\n                match: *\n                model: gpt-6.2-astra\n                context_window: 922000\n            }\n" +
 		"        ]\n        ## ccgp:managed-models end codex\n    }\n]\n"
@@ -127,6 +128,7 @@ func TestBackendAskingForNewerClientRaisesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.cfg.ConfigFile = path
+	h.cfg.CodexClientVersionSet = "0.169.0" // an older configured version, whatever the built-in default is
 	h.cfg.Profiles = map[string]*config.Profile{"codex": {Name: "codex", Provider: "codex"}}
 	old := tier.Upgrader
 	lookups := 0

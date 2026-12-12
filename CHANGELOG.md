@@ -12,6 +12,10 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 ## [0.3.0] - 2026-12-07
 
 ### Changed
+- Fable now maps to `gpt-6.3-astra` (Opus stays on `gpt-6.2-sol`, Sonnet on `gpt-6.1-terra`, Haiku on `gpt-6-luna`):
+  the default config template and the docs name it, and `ccgp --models apply` / `ccgp --login` pick it. The built-in
+  `codex.client_version` is now 0.177.3, the release the catalog was seen to list it at; an existing config keeps its
+  own value until `ccgp --models apply` raises it.
 - The built-in z.ai preset maps Fable to `glm-5.4` (1M context); Opus and below stay on `glm-5.3-flash`, and
   existing configs keep their mapping until `ccgp --models apply zai` refreshes it.
 

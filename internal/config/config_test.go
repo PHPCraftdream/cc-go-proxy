@@ -852,9 +852,31 @@ func TestTemplateCodexClientVersion(t *testing.T) {
 	if fc.Codex.ClientVersion != DefaultCodexClientVersion {
 		t.Errorf("template codex.client_version = %q, want %q", fc.Codex.ClientVersion, DefaultCodexClientVersion)
 	}
-	if CompareClientVersions(DefaultCodexClientVersion, "0.169.0") < 0 {
-		t.Errorf("default %s is older than 0.169.0, which brought gpt-6.2", DefaultCodexClientVersion)
+	if CompareClientVersions(DefaultCodexClientVersion, "0.177.3") < 0 {
+		t.Errorf("default %s is older than 0.177.3, the release that lists gpt-6.3-astra", DefaultCodexClientVersion)
 	}
+}
+
+// The template maps Fable to the newest astra the default version lists.
+func TestTemplateFableMapsToNewestAstra(t *testing.T) {
+	fc, err := LoadFile(writeKtav(t, string(DefaultTemplate())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range fc.Profiles {
+		if p.Name != "codex" {
+			continue
+		}
+		for _, m := range p.Models {
+			if m.Match == "*fable*" {
+				if m.Model != "gpt-6.3-astra" {
+					t.Errorf("template Fable -> %q, want gpt-6.3-astra", m.Model)
+				}
+				return
+			}
+		}
+	}
+	t.Error("the template has no codex profile mapping for *fable*")
 }
 
 func TestCodexClientVersionLoad(t *testing.T) {
