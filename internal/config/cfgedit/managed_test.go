@@ -296,7 +296,7 @@ func TestSetProfileKeyText(t *testing.T) {
 		t.Errorf("loaded back: %+v", pf)
 	}
 
-	// A second key goes after the provider line too; numbers read back as numbers.
+	// Numbers read back as numbers.
 	both, err := SetProfileKeyText(got, "zai", "context_window", "1000000")
 	if err != nil {
 		t.Fatal(err)
@@ -372,9 +372,9 @@ func TestSetProviderKeyText(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatalf("replace: %v\n%s", err, got)
 	}
-	// api_key_env is added after base_url, before the nested effort_map.
+	// New fields follow the nested effort_map, outside it.
 	keyed, err := SetProviderKeyText(peakBase, "zai", "api_key_env", "ZAI_KEY")
-	want = strings.Replace(peakBase, "        base_url: https://api.z.ai/api/anthropic\n", "        base_url: https://api.z.ai/api/anthropic\n        api_key_env: ZAI_KEY\n", 1)
+	want = strings.Replace(peakBase, "        }\n    }", "        }\n        api_key_env: ZAI_KEY\n    }", 1)
 	if err != nil || keyed != want {
 		t.Fatalf("add: %v\n%s", err, keyed)
 	}
