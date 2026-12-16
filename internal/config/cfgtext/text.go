@@ -1,5 +1,5 @@
 // Package cfgtext edits Ktav config text line by line: finding lists and objects,
-// reading keys, setting a scalar, keeping the file's line endings.
+// reading keys, keeping the file's line endings.
 
 package cfgtext
 
@@ -158,52 +158,6 @@ func FindProfileObject(lines []string, name string) (open, closeAt int, provider
 		return o, c, provider, nil
 	}
 	return 0, 0, "", fmt.Errorf("profile %q not found in the config", name)
-}
-
-// SetScalarKey replaces, removes or adds the line `key: value` at the object's
-// own indent (nested objects are skipped). A new line goes after the last line
-// whose key is in after, else right after the opening brace.
-func SetScalarKey(lines []string, open, closeAt int, key, value string, after []string) (string, error) {
-	if strings.ContainsAny(value, "\r\n") {
-		return "", fmt.Errorf("%s: the value must be one line", key)
-	}
-	value = strings.TrimSpace(value)
-	child := IndentOf(lines[open]) + "    "
-	for i := open + 1; i < closeAt; i++ {
-		if _, _, ok := KeyValue(lines[i]); ok {
-			child = IndentOf(lines[i])
-			break
-		}
-	}
-	keyAt, afterAt := -1, open
-	for i := open + 1; i < closeAt; i++ {
-		if IndentOf(lines[i]) != child {
-			continue
-		}
-		k, _, ok := KeyValue(lines[i])
-		if !ok {
-			continue
-		}
-		if k == key {
-			keyAt = i
-		}
-		if InList(after, k) {
-			afterAt = i
-		}
-	}
-	switch {
-	case keyAt >= 0 && value == "":
-		return strings.Join(append(lines[:keyAt:keyAt], lines[keyAt+1:]...), "\n"), nil
-	case keyAt >= 0:
-		cr := lines[keyAt][len(strings.TrimRight(lines[keyAt], "\r")):]
-		lines[keyAt] = child + key + ": " + value + cr
-		return strings.Join(lines, "\n"), nil
-	case value == "":
-		return strings.Join(lines, "\n"), nil
-	}
-	add := WithEndings([]string{child + key + ": " + value}, DominantCRLF(lines))
-	out := append(append(append([]string{}, lines[:afterAt+1]...), add...), lines[afterAt+1:]...)
-	return strings.Join(out, "\n"), nil
 }
 
 // ObjectAround finds the { ... } lines enclosing line i (braces alone on their lines).

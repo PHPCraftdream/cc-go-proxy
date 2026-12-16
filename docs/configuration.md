@@ -17,7 +17,10 @@ real paths. `CCGP_CONFIG` points ccgp at another config file.
 Claude Code dirs (`claude/`) and the log (`logs/ccgp.log`) into one directory, so two setups share nothing
 ([details and order](cli.md#own-home-a-setup-that-shares-nothing)). A new home gets a port of its own.
 
-The config is **yours**: ccgp reads it and changes it only on your command.
+Settings commands use Ktav 0.9 source edits rather than rewriting the whole document. Existing values are
+edited in place; new fields in a profile or provider are appended to that object. `connections` and `codex`
+can use dotted keys or explicit object blocks. Automatic Codex version and mapping updates are described
+[below](#codexclient_version).
 
 - `ccgp --profile add` / `rm` edit the text surgically (comments, key order and line endings, CRLF included, stay),
   validate the result with the real loader **before** replacing the file, and keep a backup

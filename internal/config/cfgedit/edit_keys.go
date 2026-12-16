@@ -3,10 +3,12 @@ package cfgedit
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/cfgtext"
+	ktav "github.com/ktav-lang/golang/pure"
 )
 
 // Scalar keys of an object that `ccgp --interactive` may set. The proxy of a
@@ -26,7 +28,7 @@ func ProviderKeys() []string { return append([]string(nil), providerKeys...) }
 
 // SetProfileKeyText sets default_model, context_window, compact_percent or
 // provider in a profile's object in config text; an empty value removes the line
-// (a profile always keeps its provider). A new line goes after the provider line.
+// (a profile always keeps its provider).
 func SetProfileKeyText(text, profile, key, value string) (string, error) {
 	if !cfgtext.InList(profileKeys, key) {
 		return "", fmt.Errorf("profile key %q cannot be set here (%s)", key, strings.Join(profileKeys, ", "))
@@ -34,44 +36,78 @@ func SetProfileKeyText(text, profile, key, value string) (string, error) {
 	if key == "provider" && strings.TrimSpace(value) == "" {
 		return "", errors.New("a profile needs a provider")
 	}
-	lines := strings.Split(text, "\n")
-	open, closeAt, _, err := cfgtext.FindProfileObject(lines, profile)
-	if err != nil {
-		return "", err
-	}
-	return cfgtext.SetScalarKey(lines, open, closeAt, key, value, []string{"provider", "name"})
+	return setNamedKey(text, "profiles", profile, key, value)
 }
 
 // SetProviderKeyText sets base_url or api_key_env in a provider's object in
-// config text; an empty value removes the line. A new line goes after the
-// provider's name, type, base_url and api_key_env lines.
+// config text; an empty value removes the line.
 func SetProviderKeyText(text, provider, key, value string) (string, error) {
 	if !cfgtext.InList(providerKeys, key) {
 		return "", fmt.Errorf("provider key %q cannot be set here (%s)", key, strings.Join(providerKeys, ", "))
 	}
-	return setProviderKey(text, provider, key, value)
+	return setNamedKey(text, "providers", provider, key, value)
 }
 
 // SetProviderProxyText sets proxy in the provider's object in config text: a
 // proxy URL, config.ProxyNone, or "" to remove the line (the provider inherits the
-// global proxy again). The line goes after the provider's name, type, base_url
-// and api_key_env lines.
+// global proxy again).
 func SetProviderProxyText(text, provider, proxy string) (string, error) {
 	if err := config.CheckProviderProxy(provider, proxy); err != nil {
 		return "", err
 	}
-	return setProviderKey(text, provider, "proxy", proxy)
+	return setNamedKey(text, "providers", provider, "proxy", proxy)
 }
 
-func setProviderKey(text, provider, key, value string) (string, error) {
-	lines := strings.Split(text, "\n")
-	prs, err := cfgtext.FindList(lines, "providers")
+// Names are data, not path expressions. Only the array index enters the path.
+func namedObject(text, list, name string) ([]string, map[string]any, error) {
+	var root map[string]any
+	if err := ktav.LoadsInto(text, &root); err != nil {
+		return nil, nil, err
+	}
+	items, _ := root[list].([]any)
+	for i, item := range items {
+		obj, _ := item.(map[string]any)
+		if obj["name"] == name {
+			return []string{list, strconv.Itoa(i)}, obj, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("%s %q not found in the config", strings.TrimSuffix(list, "s"), name)
+}
+
+// nil means unset. Avoid rewriting an absent setting or its backup.
+func setMember(text string, parent []string, obj map[string]any, key string, value any) (string, error) {
+	path := append(parent, key)
+	_, exists := obj[key]
+	if value == nil {
+		if !exists {
+			return text, nil
+		}
+		return ktav.RemoveValueSegments(text, path)
+	}
+	if exists {
+		return ktav.EditValueSegments(text, path, value)
+	}
+	return ktav.InsertValueSegments(text, path, value)
+}
+
+func setNamedKey(text, list, name, key, value string) (string, error) {
+	if strings.ContainsAny(value, "\r\n") {
+		return "", fmt.Errorf("%s: the value must be one line", key)
+	}
+	path, obj, err := namedObject(text, list, name)
 	if err != nil {
 		return "", err
 	}
-	open, closeAt, ok := cfgtext.FindObjectNamed(lines, prs.Open, prs.Close, provider, false)
-	if !ok {
-		return "", fmt.Errorf("provider %q not found in the config", provider)
+	value = strings.TrimSpace(value)
+	var v any
+	if value != "" {
+		v = value
+		if key == "context_window" || key == "compact_percent" {
+			v, err = strconv.ParseInt(value, 10, 64)
+			if err != nil {
+				return "", fmt.Errorf("%s: %w", key, err)
+			}
+		}
 	}
-	return cfgtext.SetScalarKey(lines, open, closeAt, key, value, []string{"name", "type", "base_url", "api_key_env"})
+	return setMember(text, path, obj, key, v)
 }

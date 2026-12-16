@@ -9,6 +9,10 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+### Changed
+- Settings commands now use Ktav 0.9.0 source edits. They support explicit `connections` and `codex` blocks,
+  preserve numeric-looking model names as strings, and append new fields to the selected profile or provider.
+
 ## [0.3.1] - 2026-12-12
 
 ### Changed
