@@ -545,8 +545,8 @@ func TestParityHelpAndCompletionNameEveryVerb(t *testing.T) {
 				continue // its second word is completed after the value; the first is below
 			}
 			words := []string{"ccgp", c.Name, ""}
-			if c.Name == "--peak" {
-				words = []string{"ccgp", c.Name, "zai", ""} // the verbs come after a provider
+			if c.Name == "--peak" || c.Name == "--prompt" {
+				words = []string{"ccgp", c.Name, "zai", ""} // the verbs come after a provider or a profile
 			}
 			got := cli.CompleteWords(words, testNames)
 			if !contains(got, first) {
