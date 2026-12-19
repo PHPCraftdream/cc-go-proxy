@@ -9,12 +9,21 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 ### Added
-- `prompt_drop` in a profile and `ccgp --prompt [PROFILE [drop|keep EDIT]]` (also in the interface): ccgp removes chosen
-  instructions of Claude Code's own prompts from the profile's requests. Two edits: `signatures` (the reminder to end
-  commits and pull requests with Co-Authored-By / Generated with Claude Code) and `agent-report-ban` (the ban on
-  subagents writing report files). A request that was changed shows `| prompt signatures=1` in the request log; a
-  profile of type `claude` or `claude_api` goes to Anthropic directly and does not take it.
+- `prompt_drop` in a profile and `ccgp --prompt [PROFILE [drop|keep EDIT]]` (also in the interface, under Config and
+  connections): ccgp removes chosen instructions of Claude Code's own prompts from the profile's requests. Two edits:
+  `signatures` (the reminder to end commits and pull requests with Co-Authored-By / Generated with Claude Code) and
+  `agent-report-ban` (the ban on subagents writing report files). Each edit looks for one sentence of Claude Code word
+  for word, in the system prompt and the text of user and system messages only; tool results, the model's own turns and
+  every other byte of the request stay as they are, and a block left empty is removed. A request that was changed shows
+  `| prompt signatures=1` in the request log. The change is an ordinary validated config edit with a backup, and a
+  running server picks it up without a restart. A profile of type `claude` or `claude_api` goes to Anthropic directly
+  and does not take it. Safety instructions are not among the edits. See
+  [configuration](docs/configuration.md#dropping-instructions-from-claude-codes-prompts-prompt_drop).
+- `ccgp --prompt --help` and the help of `ccgp --interactive`, `ccgp --profile` and `ccgp --connections` describe the
+  new edits and the Ktav editing in full.
 
 ### Changed
 - Settings commands now use Ktav 0.9.0 source edits. They support explicit `connections` and `codex` blocks,

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/PHPCraftdream/cc-go-proxy/internal/creds"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/home"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/preset"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/server"
 	"golang.org/x/crypto/x509roots/fallback/bundle"
 )
 
@@ -865,5 +867,23 @@ func TestConfigCmdUsage(t *testing.T) {
 		if err := configCmd(args); err == nil {
 			t.Errorf("configCmd(%v) succeeded", args)
 		}
+	}
+}
+
+// A release is prepared in the source: the version of the code has a dated
+// section in the changelog, below [Unreleased].
+func TestChangelogHasADatedSectionForTheVersion(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	re := regexp.MustCompile(`(?m)^## \[` + regexp.QuoteMeta(server.ProxyVersion) + `\] - \d{4}-\d{2}-\d{2}$`)
+	loc := re.FindStringIndex(text)
+	if loc == nil {
+		t.Fatalf("CHANGELOG.md has no section %q (## [%s] - YYYY-MM-DD)", server.ProxyVersion, server.ProxyVersion)
+	}
+	if unreleased := strings.Index(text, "\n## [Unreleased]\n"); unreleased < 0 || unreleased > loc[0] {
+		t.Errorf("the section of %s is not below [Unreleased]", server.ProxyVersion)
 	}
 }

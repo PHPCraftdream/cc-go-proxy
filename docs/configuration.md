@@ -17,7 +17,8 @@ real paths. `CCGP_CONFIG` points ccgp at another config file.
 Claude Code dirs (`claude/`) and the log (`logs/ccgp.log`) into one directory, so two setups share nothing
 ([details and order](cli.md#own-home-a-setup-that-shares-nothing)). A new home gets a port of its own.
 
-Settings commands use Ktav 0.9 source edits rather than rewriting the whole document. Existing values are
+The config is **yours**: ccgp reads it and changes it only on your command. Settings commands use Ktav 0.9 source
+edits rather than rewriting the whole document. Existing values are
 edited in place; new fields in a profile or provider are appended to that object. `connections` and `codex`
 can use dotted keys or explicit object blocks. Automatic Codex version and mapping updates are described
 [below](#codexclient_version).
@@ -299,6 +300,24 @@ and system messages; tool results, the model's own turns and everything else sta
 removed. A Claude Code release that words a sentence differently is left alone, so check the request log: a request that
 was changed ends with `| prompt signatures=1`. Safety instructions are not among the edits. A profile of type `claude` or
 `claude_api` goes to Anthropic directly, so it has no `prompt_drop` (the loader rejects it).
+
+```
+$ ccgp --prompt
+prompt edits (ccgp --prompt <profile> drop|keep <edit>):
+  signatures         the reminder to sign commits and pull requests (Co-Authored-By, Generated with Claude Code)
+  agent-report-ban   the ban on subagents writing report, summary or findings files
+profile codex: nothing dropped
+profile zai: drops signatures
+$ ccgp --prompt codex drop signatures
+config.ktav updated (old one saved as config.ktav.bak-20261219-101500)
+profile codex: drops signatures
+$ ccgp --prompt codex drop signatures
+config.ktav unchanged
+profile codex: drops signatures
+```
+
+`drop` and `keep` are ordinary config edits (validated with the real loader, backed up, comments and key order kept);
+repeating one changes nothing. `ccgp --prompt --help` has the full description.
 
 ## Creating and removing profiles
 

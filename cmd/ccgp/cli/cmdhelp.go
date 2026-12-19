@@ -26,22 +26,51 @@ Examples:
 	"--prompt": `ccgp --prompt [<profile> [drop|keep <edit>]]
 
 Show or set which instructions of Claude Code's own prompts a profile removes
-from its requests. Edits:
+from its requests before they reach the model. Edits:
 
   signatures        the reminder to sign commits and pull requests
-                    (Co-Authored-By, Generated with Claude Code)
-  agent-report-ban  the ban on subagents writing report, summary or findings files
+                    (Co-Authored-By, Generated with Claude Code): the
+                    <system-reminder> block that starts "Attribution for git
+                    commits and pull requests", sent in the first user message
+  agent-report-ban  the ban on subagents writing report, summary or findings
+                    files: the line "Do NOT Write report/summary/findings/
+                    analysis .md files" in a subagent's system prompt
 
-drop makes the profile remove the instruction, keep puts it back. The choice
-is the profile's prompt_drop list in config.ktav; a running server picks it up
-without a restart. Only profiles that go through ccgp have it: a Claude profile
-(type claude or claude_api) talks to Anthropic directly. Nothing else of the
-prompts is touched. The request log shows what an edit changed.
+  (no argument)      the edits, and what every profile that goes through ccgp
+                     drops
+  PROFILE            what one profile drops ("profile codex: drops signatures")
+  PROFILE drop EDIT  remove the instruction from the profile's requests
+  PROFILE keep EDIT  put it back (the key goes when the list is empty)
+
+The choice is the profile's prompt_drop list in config.ktav, for example
+prompt_drop: [signatures, agent-report-ban]. drop and keep edit that one list
+as ordinary config edits: validated with the real loader, with a
+config.ktav.bak-<time> backup, and a repeat that changes nothing leaves the
+file alone ("config.ktav unchanged"). A running server picks the change up on
+its next request, no restart.
+
+What an edit touches. It looks for one sentence of Claude Code, word for word,
+in the system prompt and in the text of user and system messages, for
+/v1/messages and for the token count alike. Tool results, the model's own
+turns, the tool definitions and every other byte of the request stay as they
+are; a block or a message left empty is removed. Nothing about safety or
+permissions is among the edits.
+
+Checking it. A request that was changed ends its line in the log (ccgp --logs)
+with "| prompt signatures=1" (the edit and how many times it fired). A request
+without that mark was not changed: either the profile does not drop the edit or
+the Claude Code in use words the sentence differently, in which case the
+request goes through as it is.
+
+Only profiles that go through ccgp have a list: a profile of type claude or
+claude_api talks to Anthropic directly and is refused. The same choice is in
+the interface (ccgp --interactive: Config and connections, Prompt edits).
 
 Examples:
   ccgp --prompt
   ccgp --prompt codex
   ccgp --prompt codex drop signatures
+  ccgp --prompt codex drop agent-report-ban
   ccgp --prompt codex keep signatures
 `,
 	"--serve": `ccgp --serve [-d] [-s]
@@ -320,6 +349,14 @@ validated with the real loader and keeps a config.ktav.bak-<time> backup.
 
 add never signs in: ccgp <name> does on its first start.
 
+Edits are made in the text of config.ktav (Ktav 0.9 source edits): an existing
+value is replaced where it stands, a new field is appended to that profile, and
+comments, key order and line endings (CRLF included) stay. A value is written as
+text where a number would change its meaning: a model name such as 123 stays the
+string "123". Other settings of a profile have commands of their own:
+prompt_drop is ccgp --prompt, speed_rules is ccgp --speed, proxy is
+ccgp --connections proxy URL profile NAME.
+
 Examples:
   ccgp --profile add codex2 --like codex
   ccgp --profile add codex-alt --provider codex
@@ -371,6 +408,13 @@ beats its provider's, the provider's beats the global one, the global one
 beats HTTPS_PROXY / HTTP_PROXY from the environment. "none" at a level means
 direct and ends the search.
 
+The edit is made in the text of config.ktav (Ktav 0.9 source edit): the
+connections settings may be written as dotted keys (connections.active: 7) or
+as a connections: { ... } block, and a new key goes where the others are. A
+proxy of a provider or a profile is added to, replaced in or removed from that
+object. Comments and line endings stay, the result is checked with the real
+loader before it is written, and a config.ktav.bak-<time> backup is kept.
+
 Examples:
   ccgp --connections
   ccgp --connections active 7 total 10
@@ -421,7 +465,9 @@ field and nothing is written.
                or clear (ccgp --peak, see its help)
   Config and connections
                connections.active, connections.total, the global proxy
-               (--connections); reset the config to the default (--config reset)
+               (--connections); the prompt edits of a profile: which
+               instructions of Claude Code's prompts it drops (--prompt);
+               reset the config to the default (--config reset)
   Models       show the mapping of every profile or one (--models), write the
                newest models (--models apply), where a model name goes (--which)
   Sessions     import into a profile, export from one, send between two
