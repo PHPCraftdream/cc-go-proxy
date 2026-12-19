@@ -95,6 +95,8 @@ func TestLoadFileErrors(t *testing.T) {
 		{"claude profile with models", "providers: [\n    {\n        name: c\n        type: claude\n    }\n]\nprofiles: [\n    {\n        name: c\n        provider: c\n        models: [\n            {\n                match: *\n                model: m\n            }\n        ]\n    }\n]\n", "does not go through ccgp"},
 		{"claude profile with a proxy", "providers: [\n    {\n        name: c\n        type: claude\n    }\n]\nprofiles: [\n    {\n        name: c\n        provider: c\n        proxy: none\n    }\n]\n", "does not go through ccgp"},
 		{"bad pattern", provider + "profiles: [\n    {\n        name: w\n        provider: p\n        models: [\n            {\n                match: op[us\n                model: x\n            }\n        ]\n    }\n]\n", "bad pattern"},
+		{"claude profile with prompt_drop", "providers: [\n    {\n        name: c\n        type: claude\n    }\n]\nprofiles: [\n    {\n        name: c\n        provider: c\n        prompt_drop: [signatures]\n    }\n]\n", "does not go through ccgp"},
+		{"unknown prompt edit", provider + "profiles: [\n    {\n        name: w\n        provider: p\n        prompt_drop: [signatures, no-such-edit]\n    }\n]\n", `no edit "no-such-edit"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,6 +105,22 @@ func TestLoadFileErrors(t *testing.T) {
 				t.Fatalf("err = %v, want containing %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestPromptDropLoads(t *testing.T) {
+	body := "providers: [\n    {\n        name: p\n        type: codex_api\n    }\n]\n" +
+		"profiles: [\n    {\n        name: w\n        provider: p\n        prompt_drop: [signatures, agent-report-ban]\n    }\n    {\n        name: v\n        provider: p\n    }\n]\n"
+	fc, err := LoadFile(writeKtav(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, v := &fc.Profiles[0], &fc.Profiles[1]
+	if !w.Drops("signatures") || !w.Drops("agent-report-ban") || w.Drops("other") {
+		t.Errorf("prompt_drop = %v", w.PromptDrop)
+	}
+	if v.Drops("signatures") || (*Profile)(nil).Drops("signatures") {
+		t.Error("a profile without prompt_drop drops something")
 	}
 }
 

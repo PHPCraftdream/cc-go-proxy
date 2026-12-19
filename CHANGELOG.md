@@ -9,6 +9,13 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+### Added
+- `prompt_drop` in a profile and `ccgp --prompt [PROFILE [drop|keep EDIT]]` (also in the interface): ccgp removes chosen
+  instructions of Claude Code's own prompts from the profile's requests. Two edits: `signatures` (the reminder to end
+  commits and pull requests with Co-Authored-By / Generated with Claude Code) and `agent-report-ban` (the ban on
+  subagents writing report files). A request that was changed shows `| prompt signatures=1` in the request log; a
+  profile of type `claude` or `claude_api` goes to Anthropic directly and does not take it.
+
 ### Changed
 - Settings commands now use Ktav 0.9.0 source edits. They support explicit `connections` and `codex` blocks,
   preserve numeric-looking model names as strings, and append new fields to the selected profile or provider.

@@ -249,6 +249,8 @@ func features() []feature {
 		{[]string{"--connections proxy profile"}, []string{"profiles/profile/proxy"}},
 
 		{[]string{"--speed"}, []string{"config/speed", "config/speed/profile", "config/speed/profile/family", "config/speed/profile/family/fast", "config/speed/profile/family/standard", "config/speed/profile/family/unset"}},
+		{[]string{"--prompt"}, []string{"config/prompt", "config/prompt/profile"}},
+		{[]string{"--prompt drop", "--prompt keep"}, []string{"config/prompt/profile/edit"}},
 		{[]string{"--peak"}, append([]string{"peak"}, peakAt...)},
 		{[]string{"--peak set"}, under(peakAt, "set")},
 		{[]string{"--peak add"}, under(peakAt, "add")},
@@ -369,6 +371,7 @@ profiles: [
     {
         name: zai
         provider: zai
+        prompt_drop: [signatures]
         default_model: glm-old
         context_window: 1000000
         compact_percent: 80
@@ -542,8 +545,8 @@ func TestParityHelpAndCompletionNameEveryVerb(t *testing.T) {
 				continue // its second word is completed after the value; the first is below
 			}
 			words := []string{"ccgp", c.Name, ""}
-			if c.Name == "--peak" {
-				words = []string{"ccgp", c.Name, "zai", ""} // the verbs come after a provider
+			if c.Name == "--peak" || c.Name == "--prompt" {
+				words = []string{"ccgp", c.Name, "zai", ""} // the verbs come after a provider or a profile
 			}
 			got := cli.CompleteWords(words, testNames)
 			if !contains(got, first) {
@@ -644,6 +647,8 @@ func editRuns() []editRun {
 
 		{[]string{"--speed"}, []string{"--speed", "codex", "astra", "fast"}, nil, func(h *tui) { h.open("config", "speed", "profile:codex", "family:astra", "fast") }},
 		{[]string{"--speed"}, []string{"--speed", "codex", "terra", "standard"}, nil, func(h *tui) { h.open("config", "speed", "profile:codex", "family:terra", "standard") }},
+		{[]string{"--prompt", "--prompt drop"}, []string{"--prompt", "zai", "drop", "agent-report-ban"}, nil, func(h *tui) { h.open("config", "prompt", "profile:zai", "edit:agent-report-ban") }},
+		{[]string{"--prompt keep"}, []string{"--prompt", "zai", "keep", "signatures"}, nil, func(h *tui) { h.open("config", "prompt", "profile:zai", "edit:signatures") }},
 		{[]string{"--peak set"}, []string{"--peak", "zai", "set", "sat,sun", "10:00-12:00"}, nil, field(peakZai("set"), "sat,sun 10:00-12:00")},
 		{[]string{"--peak add"}, []string{"--peak", "zai", "add", "sat,sun", "10:00-12:00"}, nil, func(h *tui) { h.open(peakZai("add")...); h.typ("sat,sun 10:00-12:00"); h.press("enter") }},
 		{[]string{"--peak rm"}, []string{"--peak", "zai", "rm", "1"}, nil, func(h *tui) { h.open(peakZai("rm", "window:mon-fri")...) }},

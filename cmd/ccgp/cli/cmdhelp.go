@@ -23,6 +23,27 @@ Examples:
   ccgp --speed codex astra fast
   ccgp --speed codex astra unset
 `,
+	"--prompt": `ccgp --prompt [<profile> [drop|keep <edit>]]
+
+Show or set which instructions of Claude Code's own prompts a profile removes
+from its requests. Edits:
+
+  signatures        the reminder to sign commits and pull requests
+                    (Co-Authored-By, Generated with Claude Code)
+  agent-report-ban  the ban on subagents writing report, summary or findings files
+
+drop makes the profile remove the instruction, keep puts it back. The choice
+is the profile's prompt_drop list in config.ktav; a running server picks it up
+without a restart. Only profiles that go through ccgp have it: a Claude profile
+(type claude or claude_api) talks to Anthropic directly. Nothing else of the
+prompts is touched. The request log shows what an edit changed.
+
+Examples:
+  ccgp --prompt
+  ccgp --prompt codex
+  ccgp --prompt codex drop signatures
+  ccgp --prompt codex keep signatures
+`,
 	"--serve": `ccgp --serve [-d] [-s]
 
 Run the proxy server in the foreground.

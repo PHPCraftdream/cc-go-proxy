@@ -160,7 +160,7 @@ session sets (compaction window and percent, claude.ai connectors, Auto-mode ser
 Claude Code. Your other `ANTHROPIC_*` settings (custom headers, model pins) stay. Without a `base_url` Claude Code uses its own
 default, the official server. The key is in `claude`'s environment, as with any `ANTHROPIC_API_KEY` set by hand.
 
-The profile takes no `models`, `default_model`, `context_window`, `compact_percent`, `proxy`, `effort_map` or peak
+The profile takes no `models`, `default_model`, `context_window`, `compact_percent`, `prompt_drop`, `proxy`, `effort_map` or peak
 hours (the config loader rejects them): Claude Code talks to the server itself, so the model names are Anthropic's own.
 Claude Code may ask once, at the first start, whether to use the key it found in the environment. `ccgp --profile rm api`
 leaves the key behind unless `--purge` is given. Details: [configuration](configuration.md#profiles-with-an-api-key---type-claude_api).

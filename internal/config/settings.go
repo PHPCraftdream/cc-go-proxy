@@ -31,6 +31,20 @@ func (p *Profile) SpeedFor(family string) string {
 	return p.SpeedRules[family]
 }
 
+// Drops reports whether the profile removes the named edit (see promptedit)
+// from the prompts of Claude Code.
+func (p *Profile) Drops(edit string) bool {
+	if p == nil {
+		return false
+	}
+	for _, name := range p.PromptDrop {
+		if name == edit {
+			return true
+		}
+	}
+	return false
+}
+
 // EffectiveFast applies a family rule without changing the requested model.
 func (p *Profile) EffectiveFast(family string, clientFast bool) bool {
 	switch p.SpeedFor(family) {

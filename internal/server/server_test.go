@@ -698,3 +698,64 @@ func routeGet(t *testing.T, app *fiber.App, path string) (int, string) {
 	}
 	return resp.StatusCode, string(raw)
 }
+
+const promptDropRequest = `{"model":"claude-sonnet-5-5","max_tokens":10,` +
+	`"system":[{"type":"text","text":"Notes:\n- Do NOT Write report/summary/findings/analysis .md files. Return it.\n"}],` +
+	`"messages":[{"role":"user","content":[{"type":"text","text":"<system-reminder>\nAttribution for git commits and pull requests you create.\n</system-reminder>\n"},{"type":"text","text":"hello"}]}]}`
+
+// A profile's prompt_drop edits reach the provider's request and the request
+// log; a profile without them is forwarded as it was.
+func TestPromptDropEditsTheRequestBeforeTheProvider(t *testing.T) {
+	bodies := make(chan string, 4)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies <- string(b)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"type":"message"}`)
+	}))
+	defer up.Close()
+	old := chat.UpstreamClient
+	chat.UpstreamClient = &http.Client{Transport: connpool.NewRouter(0, 1, 1, nil)}
+	t.Cleanup(func() { chat.UpstreamClient = old })
+
+	run := func(drop []string) (upstream, logText string) {
+		t.Helper()
+		cfg := compatConfig(up.URL, nil)
+		cfg.Profiles = map[string]*config.Profile{"zai": {Name: "zai", Provider: "zai", PromptDrop: drop}}
+		var logBuf bytes.Buffer
+		app := fiber.New()
+		app.Use(rt.AccessLog(&logBuf))
+		registerCallRoutes(app, shared.RequireProfile(creds.StaticIndex("zai", authTestToken),
+			func(string) (*config.Config, error) { return cfg, nil }), shared.NewSessions(creds.Store{Dir: t.TempDir()}))
+		req := httptest.NewRequest(fiber.MethodPost, "/call/"+authTestToken+"/v1/messages", strings.NewReader(promptDropRequest))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		select {
+		case b := <-bodies:
+			return b, logBuf.String()
+		case <-time.After(5 * time.Second):
+			t.Fatal("the provider got no request")
+		}
+		return "", ""
+	}
+
+	upstream, logText := run([]string{"signatures", "agent-report-ban"})
+	if strings.Contains(upstream, "Attribution") || strings.Contains(upstream, "Do NOT Write") || !strings.Contains(upstream, "hello") {
+		t.Errorf("the provider got:\n%s", upstream)
+	}
+	if !strings.Contains(logText, "| prompt signatures=1 agent-report-ban=1") {
+		t.Errorf("the request log lacks the edits:\n%s", logText)
+	}
+
+	upstream, logText = run(nil)
+	if !strings.Contains(upstream, "Attribution") || !strings.Contains(upstream, "Do NOT Write") {
+		t.Errorf("a profile without prompt_drop was edited:\n%s", upstream)
+	}
+	if strings.Contains(logText, "prompt ") {
+		t.Errorf("the request log mentions edits that were not made:\n%s", logText)
+	}
+}

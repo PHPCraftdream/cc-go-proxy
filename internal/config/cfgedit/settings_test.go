@@ -691,3 +691,63 @@ func TestSetProviderPeakTextWithUnevenIndent(t *testing.T) {
 		t.Errorf("clear: %v\n%s", err, back)
 	}
 }
+
+func promptDropOf(t *testing.T, text string) []string {
+	t.Helper()
+	fc, err := config.LoadFile(writeKtav(t, text))
+	if err != nil {
+		t.Fatalf("config does not load: %v\n%s", err, text)
+	}
+	return fc.Profiles[0].PromptDrop
+}
+
+func TestSetProfilePromptDropText(t *testing.T) {
+	text := "## keep this comment\n" + speedBase
+	one, err := SetProfilePromptDropText(text, "one", "signatures", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := promptDropOf(t, one); !reflect.DeepEqual(got, []string{"signatures"}) || !strings.HasPrefix(one, "## keep this comment\n") {
+		t.Fatalf("one edit: %v\n%s", got, one)
+	}
+	both, err := SetProfilePromptDropText(one, "one", "agent-report-ban", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := promptDropOf(t, both); !reflect.DeepEqual(got, []string{"signatures", "agent-report-ban"}) {
+		t.Fatalf("two edits: %v\n%s", got, both)
+	}
+	if again, err := SetProfilePromptDropText(both, "one", "signatures", true); err != nil || again != both {
+		t.Errorf("dropping twice changed the text: %v\n%s", err, again)
+	}
+	kept, err := SetProfilePromptDropText(both, "one", "signatures", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := promptDropOf(t, kept); !reflect.DeepEqual(got, []string{"agent-report-ban"}) {
+		t.Fatalf("one kept: %v\n%s", got, kept)
+	}
+	none, err := SetProfilePromptDropText(kept, "one", "agent-report-ban", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := promptDropOf(t, none); len(got) != 0 || strings.Contains(none, "prompt_drop") || !strings.HasPrefix(none, "## keep this comment\n") {
+		t.Errorf("the last keep leaves the key: %v\n%s", got, none)
+	}
+	if same, err := SetProfilePromptDropText(text, "one", "signatures", false); err != nil || same != text {
+		t.Errorf("keeping what was never dropped changed the text: %v\n%s", err, same)
+	}
+}
+
+func TestSetProfilePromptDropTextRefusals(t *testing.T) {
+	if _, err := SetProfilePromptDropText(speedBase, "one", "no-such-edit", true); err == nil || !strings.Contains(err.Error(), "unknown prompt edit") {
+		t.Errorf("unknown edit: %v", err)
+	}
+	if _, err := SetProfilePromptDropText(speedBase, "nobody", "signatures", true); err == nil {
+		t.Error("an unknown profile was edited")
+	}
+	bad := strings.Replace(speedBase, "        provider: codex\n    }\n]\n", "        provider: codex\n        prompt_drop: signatures\n    }\n]\n", 1)
+	if _, err := SetProfilePromptDropText(bad, "one", "signatures", false); err == nil || !strings.Contains(err.Error(), "must be a list") {
+		t.Errorf("a scalar prompt_drop: %v", err)
+	}
+}

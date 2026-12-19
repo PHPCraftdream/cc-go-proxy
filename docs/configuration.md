@@ -274,9 +274,31 @@ and the window in an error, and a running server keeps the previous settings unt
 | `proxy` | Optional: a proxy URL for this profile, or `none` for a direct connection; without it the proxy of its provider applies, else the global `connections.proxy` ([the cascade](#layout)). |
 | `default_model` | Legacy; prefer a final `match: *` rule. |
 | `speed_rules` | Codex only: family-to-`fast` or `standard` overrides. Missing families inherit the client request; see [Codex Fast mode](codex-fast-mode.md). |
+| `prompt_drop` | Optional list of [edits](#dropping-instructions-from-claude-codes-prompts-prompt_drop) that remove an instruction of Claude Code's own prompts from this profile's requests: `signatures`, `agent-report-ban`. |
 
 A rule is `match` (glob on the Claude model name, e.g. `*opus*`), `model` (what the backend is asked for)
 and `context_window` (that model's input window in tokens). Without any rule, the tiers map to `gpt-5` / `gpt-5-mini`.
+
+### Dropping instructions from Claude Code's prompts (`prompt_drop`)
+
+Claude Code puts a few instructions into its prompts that get in the way of some work. A profile that goes through
+ccgp can have them removed from its requests before they reach the model:
+
+```
+prompt_drop: [signatures, agent-report-ban]
+```
+
+| Edit | What it removes |
+| --- | --- |
+| `signatures` | The reminder to end commit messages and pull request descriptions with `Co-Authored-By` and `Generated with Claude Code` (a `<system-reminder>` block in the first user message). |
+| `agent-report-ban` | The line of a subagent's system prompt that forbids it to write report, summary or findings files. |
+
+`ccgp --prompt PROFILE drop|keep EDIT` (or the interface) edits the list; a running server picks the change up without
+a restart. Each edit looks for one sentence of Claude Code, word for word, in the system prompt and in the text of user
+and system messages; tool results, the model's own turns and everything else stay as they are, and a block left empty is
+removed. A Claude Code release that words a sentence differently is left alone, so check the request log: a request that
+was changed ends with `| prompt signatures=1`. Safety instructions are not among the edits. A profile of type `claude` or
+`claude_api` goes to Anthropic directly, so it has no `prompt_drop` (the loader rejects it).
 
 ## Creating and removing profiles
 
@@ -336,7 +358,7 @@ example one per Anthropic account:
 - You sign in yourself: the first `ccgp work` shows Claude Code's own sign-in, or type `/login`. The login lives in the
   profile's directory only; ccgp never reads, copies or stores it, and a login made there is kept between launches.
   `--profile list` shows `signed in inside Claude Code` once the directory holds one.
-- It takes no `base_url`, `models`, `default_model`, `context_window`, `compact_percent`, `proxy` or `peak` (the config
+- It takes no `base_url`, `models`, `default_model`, `context_window`, `compact_percent`, `prompt_drop`, `proxy` or `peak` (the config
   loader rejects them), and `--model`, `--window`, `--base-url`, `--models apply`, `--which`, `--login`, `--peak` and
   `--connections proxy … profile` do not apply to it.
 - `--profile rm work` keeps the directory (it holds the sign-in) unless `--purge` is given.
@@ -358,7 +380,7 @@ URL token) with these differences:
   percent, claude.ai connectors, Auto-mode server) are dropped before the profile's own key and server are added. Your
   other `ANTHROPIC_*` settings (custom headers, model pins) stay.
 - `--login`, `--logout`, `--provider set base_url|api_key_env` apply to it; `models`, `default_model`, `context_window`,
-  `compact_percent`, `proxy`, `effort_map` and peak hours do not (the loader rejects them), nor do `--model`, `--window`,
+  `compact_percent`, `prompt_drop`, `proxy`, `effort_map` and peak hours do not (the loader rejects them), nor do `--model`, `--window`,
   `--models apply`, `--which`, `--peak` and `--connections proxy … provider|profile`.
 - `--profile rm api` leaves the key in the creds directory unless `--purge` is given.
 

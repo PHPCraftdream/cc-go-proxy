@@ -343,6 +343,7 @@ after printing the JSON.
 | `--interactive`, `-i` | Full-screen interface to view, edit and add profiles, providers and peak hours; needs a terminal; see [interactive mode](#interactive-mode) |
 | `--speed [PROFILE FAMILY [fast\|standard\|unset\|inherit]]` | List explicit speed rules, inspect a profile and logical family, or set `fast` or `standard`. `unset` removes the rule; `inherit` is an alias. Without a rule, speed follows the client request. Codex profiles only; rules are isolated per profile. Use a stable family such as `astra`, not a pinned model version. |
 | `--speed [<profile> <family> [fast\|standard\|unset\|inherit]]` | Show or set a Codex profile-family speed rule; see [Codex Fast mode](codex-fast-mode.md) for tier and quota limits |
+| `--prompt [PROFILE [drop\|keep EDIT]]` | Show or set which instructions of Claude Code's own prompts a profile removes from its requests (`signatures`, `agent-report-ban`); `drop` removes one, `keep` puts it back. Profiles that go through ccgp only; see [prompt edits](configuration.md#dropping-instructions-from-claude-codes-prompts-prompt_drop) |
 | `--peak [provider [set\|add WINDOW...\|rm N...\|tz ZONE\|clear\|pause [LEN]\|resume]] [--json]` | Show or set the peak hours of a provider, when the requests of its profiles are refused; see [peak hours](peak-hours.md) |
 
 ```sh
@@ -418,7 +419,7 @@ is written.
 | **Providers → add** | A new backend with its first profile (a provider cannot exist without a profile). A provider goes when its last profile is removed |
 | **Providers → a provider** (more) | Also: **log in**, **log in with a device code** (Codex) and **log out** (`--login`, `--login --device`, `--logout`; a sign-in gets the terminal while it runs) |
 | **Peak hours** | Every provider with its windows and whether it is peak now. Open one: add windows, replace them all, remove one, set the time zone, pause (a length, or until the running peak ends), resume, clear — `ccgp --peak <provider>` as menus ([peak hours](peak-hours.md)) |
-| **Config and connections** | `connections.active`, `connections.total`, the global proxy (`--connections`), and *reset to the default* (`--config reset`, after a question) |
+| **Config and connections** | `connections.active`, `connections.total`, the global proxy (`--connections`), the prompt edits of a profile (`--prompt`), and *reset to the default* (`--config reset`, after a question) |
 | **Models** | Show the mapping of every profile or of one (`--models`), write the newest models into them (`--models apply`, after a question), and *where does a model name go?* (`--which`) |
 | **Sessions** | Copy the latest sessions of the current directory: *import* into a profile, *export* from one, *send* from one profile to another (`--import`, `--export`, `--send`), with an optional count; it asks what to do with a session that went on differently on both sides: leave it, keep both (`--fork`), replace the old one (`--force`), or keep both and write the fork afresh (`--fork --force`) |
 | **Server** | Status, start, stop, restart, the log, the checks (`--doctor`), the version, a look for a newer release (`--update --check`) and the update itself (`--update`, after a question) |

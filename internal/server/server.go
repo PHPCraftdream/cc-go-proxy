@@ -24,6 +24,7 @@ import (
 	"github.com/PHPCraftdream/cc-go-proxy/internal/connpool"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/converter"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/creds"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/promptedit"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/proxydial"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/server/chat"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/server/codexh"
@@ -221,6 +222,7 @@ func setupClaudeEndpoints(app *fiber.App, auth fiber.Handler, ss *shared.Session
 		if msg := peakRefusal(cfg, ss.Pauses(), time.Now()); msg != "" {
 			return shared.AnthropicError(c, fiber.StatusBadRequest, "invalid_request_error", msg)
 		}
+		dropPrompts(c, cfg)
 		switch cfg.ProviderType {
 		case config.ProviderTypeCodex:
 			return codexh.HandleCodexMessages(c, cfg, ss.Get(cfg.ProviderName))
@@ -233,11 +235,30 @@ func setupClaudeEndpoints(app *fiber.App, auth fiber.Handler, ss *shared.Session
 	// Token counting endpoint
 	app.Post(shared.CallPrefix+":token/v1/messages/count_tokens", auth, func(c *fiber.Ctx) error {
 		cfg := shared.RequestConfig(c)
+		dropPrompts(c, cfg)
 		if cfg.ProviderType == config.ProviderTypeAnthropicCompat {
 			return chat.HandleAnthropicCountTokens(c, cfg)
 		}
 		return chat.HandleCountTokens(c, cfg)
 	})
+}
+
+// dropPrompts removes from the request the instructions of Claude Code's
+// prompts that the profile asked to drop (prompt_drop, see promptedit), before
+// any provider handler reads the body. The request log shows what it changed.
+func dropPrompts(c *fiber.Ctx, cfg *config.Config) {
+	p := cfg.Profiles[cfg.Profile]
+	if p == nil || len(p.PromptDrop) == 0 {
+		return
+	}
+	out, hits, err := promptedit.Apply(c.Body(), p.PromptDrop)
+	if err != nil || len(hits) == 0 {
+		return // a body that cannot be parsed gets its error from the handler
+	}
+	c.Request().SetBody(out)
+	c.Request().Header.Del(fiber.HeaderContentEncoding) // c.Body() has decoded it
+	c.Request().Header.SetContentLength(len(out))
+	c.Locals(shared.LocalsPrompt, promptedit.HitsText(hits))
 }
 
 // exeInfo captures the running binary's path and modification time; called
