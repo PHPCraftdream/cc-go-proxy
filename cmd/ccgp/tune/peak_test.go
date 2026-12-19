@@ -65,7 +65,7 @@ func TestPeakSetAddRemoveClear(t *testing.T) {
 		!strings.Contains(out, "now: PEAK, requests are refused until 18:00 +08:00 (") {
 		t.Fatalf("tz: %v\n%s", err, out)
 	}
-	if !strings.Contains(file(), "        type: codex\n        peak_tz: +08:00\n        peak: [") {
+	if !strings.Contains(file(), "        ]\n        peak_tz: +08:00\n    }") {
 		t.Errorf("config after tz:\n%s", file())
 	}
 

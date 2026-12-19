@@ -84,11 +84,14 @@ func TestSetProfileSpeedTextRemovalKeepsOthersAndComments(t *testing.T) {
 	}
 }
 
-func TestSetProfileSpeedTextRefusals(t *testing.T) {
+func TestInlineSpeedRules(t *testing.T) {
 	inline := strings.Replace(speedBase, "        provider: codex\n    }\n]\n", "        provider: codex\n        speed_rules: {}\n    }\n]\n", 1)
-	if _, err := SetProfileSpeedText(inline, "one", "astra", config.SpeedFast); err == nil || !strings.Contains(err.Error(), "multiline object") {
-		t.Errorf("inline block: %v", err)
+	if got, err := SetProfileSpeedText(inline, "one", "astra", config.SpeedFast); err != nil || speedRulesOf(t, got)["astra"] != config.SpeedFast {
+		t.Fatalf("inline block: %v\n%s", err, got)
 	}
+}
+
+func TestSetProfileSpeedTextRefusals(t *testing.T) {
 	if _, err := SetProfileSpeedText(speedBase, "missing", "astra", config.SpeedFast); err == nil {
 		t.Error("unknown profile accepted")
 	}
@@ -227,7 +230,7 @@ func TestSetCodexClientVersionText(t *testing.T) {
 		{"raised", "codex.client_version:: 0.169.0\n" + codexProviderKtav, "0.170.0", "codex.client_version:: 0.170.0\n" + codexProviderKtav},
 		{"never lowered", "codex.client_version:: 0.171.0\n" + codexProviderKtav, "0.170.0", "codex.client_version:: 0.171.0\n" + codexProviderKtav},
 		{"same", "codex.client_version:: 0.170.0\n" + codexProviderKtav, "0.170.0", "codex.client_version:: 0.170.0\n" + codexProviderKtav},
-		{"single colon", "codex.client_version: 0.169.0\r\n", "0.170.0", "codex.client_version:: 0.170.0\r\n"},
+		{"single colon", "codex.client_version: 0.169.0\r\n", "0.170.0", "codex.client_version: 0.170.0\r\n"},
 		{"crlf", "listen.port: 1\r\nx: y\r\n", "0.170.0", "listen.port: 1\r\ncodex.client_version:: 0.170.0\r\nx: y\r\n"},
 	}
 	for _, tt := range tests {
@@ -239,8 +242,12 @@ func TestSetCodexClientVersionText(t *testing.T) {
 	if _, err := SetCodexClientVersionText(codexProviderKtav, "0.170"); err == nil {
 		t.Error("an invalid version was accepted")
 	}
-	if _, err := SetCodexClientVersionText("codex: {\n    client_version:: 0.1.0\n}\n", "0.170.0"); err == nil {
-		t.Error("a codex block was edited")
+	const block = "codex: {\n    client_version:: 0.1.0\n}\n"
+	if got, err := SetCodexClientVersionText(block, "0.170.0"); err != nil || got != strings.Replace(block, "0.1.0", "0.170.0", 1) {
+		t.Errorf("codex block: %q, %v", got, err)
+	}
+	if got, err := SetCodexClientVersionText(block, "0.0.1"); err != nil || got != block {
+		t.Errorf("lowered version: %q, %v", got, err)
 	}
 }
 
@@ -286,6 +293,87 @@ func TestRaiseAndSeedCodexClientVersion(t *testing.T) {
 	}
 }
 
+func TestNamedSettingPreservesSourceAndType(t *testing.T) {
+	const src = `profiles: [
+    {
+        name: first
+        provider: p
+        default_model: old
+    }
+    {
+        name: second
+        provider: p
+        ## keep this spelling
+          default_model:: old
+    }
+]
+`
+	got, err := SetProfileKeyText(src, "second", "default_model", "123")
+	if err != nil || got != strings.Replace(src, ":: old", ":: 123", 1) {
+		t.Fatalf("replace: %v\n%s", err, got)
+	}
+	added, err := SetProfileKeyText(speedBase, "one", "default_model", "123")
+	if err != nil || profilePtr(mustLoad(t, added), "one").DefaultModel != "123" {
+		t.Fatalf("insert string: %v\n%s", err, added)
+	}
+	if back, err := SetProfileKeyText(added, "one", "default_model", ""); err != nil || back != speedBase {
+		t.Fatalf("remove: %v\n%s", err, back)
+	}
+}
+
+func TestSourceEditsBackupsAndNoOps(t *testing.T) {
+	const original = "## keep\nconnections.active: 3\nconnections.total: 10\n" + speedBase
+	path := writeKtav(t, original)
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	set := func(text string) (string, error) {
+		return SetProfileKeyText(text, "one", "default_model", "123")
+	}
+	backup, err := EditFile(path, set)
+	if err != nil || backup == "" || read(backup) != original {
+		t.Fatalf("backup: %q, %v", backup, err)
+	}
+	saved := read(path)
+	if backup, err = EditFile(path, set); err != nil || backup != "" || read(path) != saved {
+		t.Fatalf("identical edit: %q, %v", backup, err)
+	}
+	backup, err = EditFile(path, func(text string) (string, error) {
+		return SetConnectionsText(text, "active", 11)
+	})
+	if err == nil || backup != "" || read(path) != saved {
+		t.Fatalf("invalid limits changed the file: %q, %v", backup, err)
+	}
+}
+
+func TestGlobalEditIgnoresNestedNames(t *testing.T) {
+	const nested = "extra: {\n    connections.proxy: keep\n    connections.active: 7\n}\n"
+	const src = "listen.port: 1234\n" + nested
+	added, err := SetConnectionsProxyText(src, "http://proxy:3128")
+	if err != nil || added != "listen.port: 1234\nconnections.proxy: http://proxy:3128\n"+nested {
+		t.Fatalf("insert: %q, %v", added, err)
+	}
+	if back, err := SetConnectionsProxyText(added, ""); err != nil || back != src {
+		t.Fatalf("remove: %q, %v", back, err)
+	}
+}
+
+func TestConnectionsBlockRoundTrip(t *testing.T) {
+	const src = "connections: {\r\n    ## comment\r\n    total: 10\r\n}\r\n"
+	added, err := SetConnectionsProxyText(src, "http://proxy:3128")
+	if err != nil || added != strings.Replace(src, "}", "    proxy: http://proxy:3128\r\n}", 1) {
+		t.Fatalf("insert: %q, %v", added, err)
+	}
+	if back, err := SetConnectionsProxyText(added, ""); err != nil || back != src {
+		t.Fatalf("remove: %q, %v", back, err)
+	}
+}
+
 func TestSetConnectionsText(t *testing.T) {
 	tests := []struct {
 		name, in, key string
@@ -316,8 +404,9 @@ func TestSetConnectionsText(t *testing.T) {
 			}
 		})
 	}
-	if _, err := SetConnectionsText("connections: {\n    active: 7\n}\n", "active", 3); err == nil {
-		t.Error("a connections block was edited")
+	const block = "connections: {\n    active: 7\n}\n"
+	if got, err := SetConnectionsText(block, "active", 3); err != nil || got != strings.Replace(block, "7", "3", 1) {
+		t.Errorf("connections block: %q, %v", got, err)
 	}
 	if _, err := SetConnectionsText("", "lanes", 3); err == nil {
 		t.Error("unknown key accepted")
@@ -385,12 +474,12 @@ profiles: [
 func TestSetProfileProxyText(t *testing.T) {
 	const base = "profiles: [\n    {\n        name: a\n        provider: p\n        models: [\n            {\n                match: *\n                model: m\n            }\n        ]\n    }\n    {\n        name: b\n        provider: p\n        proxy: none\n    }\n]\n"
 	got, err := SetProfileProxyText(base, "a", "socks5://127.0.0.1:1080")
-	want := strings.Replace(base, "        name: a\n        provider: p\n", "        name: a\n        provider: p\n        proxy: socks5://127.0.0.1:1080\n", 1)
+	want := strings.Replace(base, "        ]\n", "        ]\n        proxy: socks5://127.0.0.1:1080\n", 1)
 	if err != nil || got != want {
 		t.Fatalf("add: %q\nwant %q\n%v", got, want, err)
 	}
 	got2, err := SetProfileProxyText(got, "a", "none")
-	if err != nil || !strings.Contains(got2, "name: a\n        provider: p\n        proxy: none\n        models: [") || strings.Contains(got2, "socks5") {
+	if err != nil || !strings.Contains(got2, "        ]\n        proxy: none\n    }") || strings.Contains(got2, "socks5") {
 		t.Fatalf("replace: %q, %v", got2, err)
 	}
 	if back, err := SetProfileProxyText(got, "a", ""); err != nil || back != base {
@@ -411,7 +500,7 @@ func TestSetProfileProxyText(t *testing.T) {
 	}
 	crlf := strings.ReplaceAll(base, "\n", "\r\n")
 	got3, err := SetProfileProxyText(crlf, "a", "none")
-	if err != nil || !strings.Contains(got3, "        provider: p\r\n        proxy: none\r\n") || strings.Contains(strings.ReplaceAll(got3, "\r\n", ""), "\n") {
+	if err != nil || !strings.Contains(got3, "        ]\r\n        proxy: none\r\n") || strings.Contains(strings.ReplaceAll(got3, "\r\n", ""), "\n") {
 		t.Errorf("CRLF: %q, %v", got3, err)
 	}
 	if again, err := SetProfileProxyText(got3, "a", "http://h:1"); err != nil || !strings.Contains(again, "        proxy: http://h:1\r\n") {
@@ -421,7 +510,7 @@ func TestSetProfileProxyText(t *testing.T) {
 
 func TestSetProviderProxyText(t *testing.T) {
 	got, err := SetProviderProxyText(peakBase, "zai", "socks5://127.0.0.1:1080")
-	want := strings.Replace(peakBase, "        base_url: https://api.z.ai/api/anthropic\n", "        base_url: https://api.z.ai/api/anthropic\n        proxy: socks5://127.0.0.1:1080\n", 1)
+	want := strings.Replace(peakBase, "        }\n    }", "        }\n        proxy: socks5://127.0.0.1:1080\n    }", 1)
 	if err != nil || got != want {
 		t.Fatalf("add: %v\n%s\nwant\n%s", err, got, want)
 	}
@@ -430,7 +519,7 @@ func TestSetProviderProxyText(t *testing.T) {
 	}
 	// Replaced in place, none included; the effort_map and the profiles stay as they are.
 	none, err := SetProviderProxyText(got, "zai", config.ProxyNone)
-	if err != nil || !strings.Contains(none, "        base_url: https://api.z.ai/api/anthropic\n        proxy: none\n") || strings.Contains(none, "socks5") || strings.Count(none, "proxy:") != 1 {
+	if err != nil || !strings.Contains(none, "        }\n        proxy: none\n") || strings.Contains(none, "socks5") || strings.Count(none, "proxy:") != 1 {
 		t.Fatalf("replace: %v\n%s", err, none)
 	}
 	if back, err := SetProviderProxyText(got, "zai", ""); err != nil || back != peakBase {
@@ -485,7 +574,7 @@ func TestAddProfileTextWritesProviderProxy(t *testing.T) {
 func TestSetProviderPeakText(t *testing.T) {
 	windows := []peak.Window{{Days: "mon-fri", From: "14:00", To: "18:00"}, {From: "20:00", To: "23:00"}}
 	got, err := SetProviderPeakText(peakBase, "zai", windows, "Asia/Shanghai")
-	want := strings.Replace(peakBase, "        base_url: https://api.z.ai/api/anthropic\n", `        base_url: https://api.z.ai/api/anthropic
+	want := strings.Replace(peakBase, "        }\n    }", `        }
         peak_tz: Asia/Shanghai
         peak: [
             {
@@ -498,7 +587,7 @@ func TestSetProviderPeakText(t *testing.T) {
                 to: 23:00
             }
         ]
-`, 1)
+    }`, 1)
 	if err != nil || got != want {
 		t.Fatalf("set: %v\n%s\nwant\n%s", err, got, want)
 	}
@@ -583,14 +672,12 @@ func TestSetProviderPeakTextNeedsAProvidersList(t *testing.T) {
 	}
 }
 
-// Keys at an indent of their own: the object's first key sets the indent of the
-// new lines, and with none of the scalar keys there the lines go to the end of
-// the object.
+// New fields follow the last sibling's indent, not the first nested object.
 func TestSetProviderPeakTextWithUnevenIndent(t *testing.T) {
 	const odd = "providers: [\n    {\n            effort_map: {\n                low: low\n            }\n        name: zai\n        type: anthropic_compat\n        base_url: https://api.z.ai/api/anthropic\n    }\n]\nprofiles: [\n    {\n        name: zai\n        provider: zai\n    }\n]\n"
 	windows := []peak.Window{{Days: "sat", From: "10:00", To: "12:00"}}
 	set, err := SetProviderPeakText(odd, "zai", windows, "")
-	if err != nil || !strings.HasSuffix(strings.SplitN(set, "profiles:", 2)[0], "            peak: [\n                {\n                    days: sat\n                    from: 10:00\n                    to: 12:00\n                }\n            ]\n    }\n]\n") {
+	if err != nil || !strings.HasSuffix(strings.SplitN(set, "profiles:", 2)[0], "        peak: [\n            {\n                days: sat\n                from: 10:00\n                to: 12:00\n            }\n        ]\n    }\n]\n") {
 		t.Fatalf("set: %v\n%s", err, set)
 	}
 	if pr := providerPtr(mustLoad(t, set), "zai"); !reflect.DeepEqual(pr.Peak, windows) {

@@ -62,6 +62,52 @@ func TestConnectionsSetsConfig(t *testing.T) {
 	}
 }
 
+func TestConnectionsBlockAndSpeedRoundTrip(t *testing.T) {
+	p := connectionsTestConfig(t)
+	const original = `connections: {
+    ## preserve this comment
+    active: 2
+    total: 10
+}
+providers: [
+    {
+        name: p
+        type: codex
+    }
+]
+profiles: [
+    {
+        name: work
+        provider: p
+    }
+]
+`
+	if err := os.WriteFile(p, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Speed(&buf, []string{"work", "astra", "fast"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Connections(&buf, []string{"active", "4", "total", "12"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ConnectionsActive != 4 || cfg.ConnectionsTotal != 12 || cfg.Profiles["work"].SpeedFor("astra") != config.SpeedFast {
+		t.Fatal("reloaded settings do not match both commands")
+	}
+	if err := Speed(&buf, []string{"work", "astra", "unset"}); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.NewReplacer("active: 2", "active: 4", "total: 10", "total: 12").Replace(original)
+	if got, err := os.ReadFile(p); err != nil || string(got) != want {
+		t.Fatalf("after unset: %v\n%s", err, got)
+	}
+}
+
 func TestConnectionsRejectsBadInput(t *testing.T) {
 	p := connectionsTestConfig(t)
 	before, _ := os.ReadFile(p)

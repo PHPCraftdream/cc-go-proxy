@@ -1,8 +1,7 @@
-## ccgp config (Ktav 0.8). Created by ccgp on first run; edit freely.
-## ccgp only reads this file, with one exception: the block between the
-## `ccgp:managed-models` marker lines of a profile is rewritten by
-## `ccgp --models apply` (and after `ccgp --login codex`). Everything else,
-## including your comments, is never touched.
+## ccgp config (Ktav 0.9). Created by ccgp on first run; edit freely.
+## Settings commands edit individual values. Model refreshes rewrite the
+## block between a profile's `ccgp:managed-models` markers. ccgp can also
+## raise codex.client_version and refresh these blocks automatically.
 ## Machine-managed state (profile URL tokens, API keys, rotating OAuth tokens)
 ## lives next to it in the `creds` directory (see `ccgp --status`).
 ##
