@@ -11,6 +11,7 @@ import (
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/home"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/promptedit"
 )
 
 func TestCommandHelpTextHasEntryOrFallback(t *testing.T) {
@@ -188,6 +189,68 @@ func TestNoHelpOffersForkAndForceAsAlternatives(t *testing.T) {
 	for name, text := range CommandHelp {
 		if strings.Contains(text, "[--fork|--force]") {
 			t.Errorf("%s: help offers --fork and --force as alternatives", name)
+		}
+	}
+}
+
+// The long help of --prompt describes every edit of the catalog, with an example
+// for each, so a new edit cannot ship undocumented.
+func TestPromptHelpDescribesEveryEdit(t *testing.T) {
+	text := CommandHelp["--prompt"]
+	for _, name := range promptedit.Names() {
+		if !strings.Contains(text, "\n  "+name+" ") {
+			t.Errorf("--prompt help does not describe the edit %q", name)
+		}
+		if !strings.Contains(text, "  ccgp --prompt codex drop "+name+"\n") {
+			t.Errorf("--prompt help has no example that drops %q", name)
+		}
+	}
+	for _, want := range []string{
+		"prompt_drop",                // where the choice is kept
+		"config.ktav.bak-<time>",     // the backup of an edit
+		`"config.ktav unchanged"`,    // a repeat changes nothing
+		"no restart",                 // a running server follows
+		`"| prompt signatures=1"`,    // how to see an edit work
+		"claude_api",                 // Claude profiles are refused
+		"word for word",              // what an edit looks for
+		"Nothing about safety",       // what no edit touches
+		"Config and connections",     // the screen of the interface
+		"ccgp --prompt codex keep s", // an edit is put back
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("--prompt help does not mention %q", want)
+		}
+	}
+}
+
+func TestPromptHelpIsPrintedForTheCommand(t *testing.T) {
+	inv, err := ParseInvocation([]string{"--prompt", "--help"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if !handleHelp(inv, &buf) {
+		t.Fatal("handleHelp = false for ccgp --prompt --help")
+	}
+	if !strings.HasPrefix(buf.String(), "ccgp --prompt [<profile> [drop|keep <edit>]]\n") {
+		t.Errorf("help starts with:\n%.120s", buf.String())
+	}
+}
+
+// The commands that edit config.ktav say how they edit it, and the interface
+// help names the screen of the prompt edits.
+func TestEditingCommandsExplainTheKtavEdit(t *testing.T) {
+	want := map[string][]string{
+		"--profile":     {"Ktav 0.9 source edits", "appended to that profile", `"123"`, "ccgp --prompt", "ccgp --speed"},
+		"--connections": {"Ktav 0.9 source edit", "connections.active: 7", "connections: { ... }", "config.ktav.bak-<time>"},
+		"--interactive": {"(--prompt)"},
+	}
+	for name, parts := range want {
+		text := CommandHelp[name]
+		for _, p := range parts {
+			if !strings.Contains(text, p) {
+				t.Errorf("%s: help does not mention %q", name, p)
+			}
 		}
 	}
 }
