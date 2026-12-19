@@ -9,11 +9,13 @@ import (
 	"sync"
 
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/common"
+	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/prompt"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/sess"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/tune"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/cfgedit"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/home"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/promptedit"
 )
 
 // emptyWord stands for an empty word being completed: Windows PowerShell 5.1
@@ -235,6 +237,15 @@ func commandCandidates(cmd string, sub []string, n CompletionNames) []string {
 		return []string{"active", "total", "proxy", "--json"}
 	case "--interactive", "-i":
 		return nil
+	case "--prompt":
+		switch len(sub) {
+		case 0:
+			return call(n.Profiles)
+		case 1:
+			return prompt.Verbs
+		case 2:
+			return promptedit.Names()
+		}
 	case "--speed":
 		switch len(sub) {
 		case 0:

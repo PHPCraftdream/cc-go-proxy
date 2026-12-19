@@ -105,6 +105,10 @@ providers: [
 ## proxy: a profile may have its own line `proxy: <URL>` (a different proxy) or `proxy: none` (no proxy at
 ## all); without it the proxy of its provider applies, else the global `connections.proxy` above.
 ## `ccgp --connections proxy … profile NAME` (or `provider NAME` for a provider).
+##
+## prompt_drop: instructions of Claude Code's own prompts that ccgp removes from a profile's requests:
+## `signatures` (the Co-Authored-By / Generated with reminder) and `agent-report-ban` (the ban on subagents
+## writing report files). `ccgp --prompt NAME drop signatures` adds one, `keep` takes it out.
 profiles: [
     {
         name: codex

@@ -13,6 +13,7 @@ import (
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/peak"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/home"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/promptedit"
 	ktav "github.com/ktav-lang/golang/pure"
 )
 
@@ -112,6 +113,9 @@ type Profile struct {
 	Proxy      string            `json:"proxy"`
 	Models     []ModelRule       `json:"models"`
 	SpeedRules map[string]string `json:"speed_rules"`
+	// PromptDrop names the instructions of Claude Code's prompts that ccgp
+	// removes from this profile's requests (see promptedit).
+	PromptDrop []string `json:"prompt_drop"`
 }
 
 // File is the Ktav config file shape.
@@ -255,8 +259,13 @@ func (fc *fileConfig) validate() error {
 		if !known {
 			return fmt.Errorf("profile %q: unknown provider %q", pf.Name, pf.Provider)
 		}
-		if IsOwnType(ptype) && (pf.Proxy != "" || len(pf.Models) > 0 || pf.DefaultModel != "" || pf.ContextWindow != 0 || pf.CompactPercent != 0) {
-			return fmt.Errorf("profile %q: a %q profile does not go through ccgp, so proxy, models, default_model, context_window and compact_percent do not apply", pf.Name, ptype)
+		if IsOwnType(ptype) && (pf.Proxy != "" || len(pf.Models) > 0 || pf.DefaultModel != "" || pf.ContextWindow != 0 || pf.CompactPercent != 0 || len(pf.PromptDrop) > 0) {
+			return fmt.Errorf("profile %q: a %q profile does not go through ccgp, so proxy, models, default_model, context_window, compact_percent and prompt_drop do not apply", pf.Name, ptype)
+		}
+		for _, name := range pf.PromptDrop {
+			if !promptedit.Valid(name) {
+				return fmt.Errorf("profile %q: prompt_drop has no edit %q (%s)", pf.Name, name, strings.Join(promptedit.Names(), ", "))
+			}
 		}
 		if ptype != ProviderTypeCodex && len(pf.SpeedRules) > 0 {
 			return fmt.Errorf("profile %q: speed_rules require a codex provider", pf.Name)

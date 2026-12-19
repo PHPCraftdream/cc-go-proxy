@@ -842,3 +842,25 @@ func TestInteractiveCommandIsRegistered(t *testing.T) {
 		t.Errorf("no arguments started a command: %+v", inv)
 	}
 }
+
+func TestPromptScreenListsTheProxiedProfilesAndFlipsAnEdit(t *testing.T) {
+	h := newTUI(t, uiConfig)
+	h.open("config", "prompt")
+	h.has("Prompt edits: choose a profile", "profile codex: nothing dropped", "profile zai: nothing dropped")
+	h.has("1 codex", "2 zai") // the Claude profile "work" is not offered
+	h.lacks("profile work")
+
+	h.open("profile:zai")
+	h.has("Prompt edits of zai", "signatures kept", "agent-report-ban kept")
+	h.open("edit:signatures")
+	if got := h.config().Profiles["zai"].PromptDrop; len(got) != 1 || got[0] != "signatures" {
+		t.Fatalf("prompt_drop after the pick = %v\n%s", got, h.text())
+	}
+	h.has("signatures dropped", "agent-report-ban kept", "zai: drops signatures")
+
+	h.open("edit:signatures")
+	if got := h.config().Profiles["zai"].PromptDrop; len(got) != 0 {
+		t.Errorf("prompt_drop after the second pick = %v\n%s", got, h.text())
+	}
+	h.has("signatures kept")
+}

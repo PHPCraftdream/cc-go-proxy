@@ -33,6 +33,8 @@ const (
 	LocalsModel = "ccgp.model" // "requested -> backend", shown in the request log
 	LocalsErr   = "ccgp.err"   // error message of a failed request, shown in the request log
 	LocalsConn  = "ccgp.conn"  // "conn new …" when the request opened a connection, shown in the request log
+	// LocalsPrompt is what the profile's prompt_drop edits changed ("signatures=1"), shown in the request log.
+	LocalsPrompt = "ccgp.prompt"
 )
 
 // profileBuilder returns the per-request config for a profile.

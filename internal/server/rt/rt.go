@@ -325,6 +325,9 @@ func AccessLog(w io.Writer) fiber.Handler {
 		if m, _ := c.Locals(shared.LocalsConn).(string); m != "" {
 			profile += " | " + m
 		}
+		if m, _ := c.Locals(shared.LocalsPrompt).(string); m != "" {
+			profile += " | prompt " + m
+		}
 		_, _ = fmt.Fprintf(w, "[%s] %d - %s %s %s%s\n", start.Format("15:04:05"),
 			status, time.Since(start), c.Method(), shared.MaskToken(c.Path()), profile)
 		return err

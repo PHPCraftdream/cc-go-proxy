@@ -8,6 +8,7 @@ import (
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/config/cfgtext"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/promptedit"
 	ktav "github.com/ktav-lang/golang/pure"
 )
 
@@ -110,4 +111,57 @@ func setNamedKey(text, list, name, key, value string) (string, error) {
 		}
 	}
 	return setMember(text, path, obj, key, v)
+}
+
+// SetProfilePromptDropText adds the prompt edit to the profile's prompt_drop
+// list (drop) or takes it out (keep). The key goes with its last entry, and
+// text that already says what is asked is returned as it is.
+func SetProfilePromptDropText(text, profile, edit string, drop bool) (string, error) {
+	if !promptedit.Valid(edit) {
+		return "", fmt.Errorf("unknown prompt edit %q (%s)", edit, strings.Join(promptedit.Names(), ", "))
+	}
+	path, obj, err := namedObject(text, "profiles", profile)
+	if err != nil {
+		return "", err
+	}
+	var have []string
+	if raw, ok := obj["prompt_drop"]; ok {
+		items, ok := raw.([]any)
+		if !ok {
+			return "", fmt.Errorf("profile %q: prompt_drop must be a list", profile)
+		}
+		for _, it := range items {
+			s, ok := it.(string)
+			if !ok {
+				return "", fmt.Errorf("profile %q: prompt_drop must list edit names", profile)
+			}
+			have = append(have, s)
+		}
+	}
+	want := make([]string, 0, len(have)+1)
+	found := false
+	for _, s := range have {
+		if s == edit {
+			found = true
+			if !drop {
+				continue
+			}
+		}
+		want = append(want, s)
+	}
+	if drop == found {
+		return text, nil // dropped already, or not dropped at all
+	}
+	if drop {
+		want = append(want, edit)
+	}
+	var v any
+	if len(want) > 0 {
+		items := make([]any, len(want))
+		for i, s := range want {
+			items[i] = s
+		}
+		v = items
+	}
+	return setMember(text, path, obj, "prompt_drop", v)
 }

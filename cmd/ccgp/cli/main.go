@@ -25,6 +25,7 @@ import (
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/common"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/core"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/ops"
+	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/prompt"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/sess"
 	"github.com/PHPCraftdream/cc-go-proxy/cmd/ccgp/tune"
 	"github.com/PHPCraftdream/cc-go-proxy/internal/angel"
@@ -351,6 +352,7 @@ func Commands() []Command {
 		{Name: "-i", Args: "", Desc: "Same as: ccgp --interactive", EnsureConfig: true, Run: func(a []string) error { return InteractiveHook(a) }},
 		{Name: "--config", Args: "reset", Desc: "Back up the config and regenerate the default one", Run: configCmd, Verbs: []string{"reset"}},
 		{Name: "--connections", Args: "[active N] [total N] [proxy URL|off [provider NAME | profile NAME]] [--json]", Desc: "Show or set the upstream connections per backend (default 7 active, 10 total) and the proxy", EnsureConfig: true, Run: tune.ConnectionsCmd, Verbs: []string{"active", "total", "proxy", "proxy provider", "proxy profile"}},
+		{Name: "--prompt", Args: "[<profile> [drop|keep <edit>]]", Desc: "Show or set which instructions of Claude Code's prompts a profile drops (signatures, agent-report-ban)", EnsureConfig: true, Run: prompt.Cmd, Verbs: prompt.Verbs},
 		{Name: "--speed", Args: "[<profile> <family> [fast|standard|unset|inherit]]", Desc: "Show or set per-profile Codex family speed rules", Run: tune.SpeedCmd},
 		{Name: "--peak", Args: "[provider [set|add WINDOW...|rm N...|tz ZONE|clear|pause [DURATION]|resume]] [--json]", Desc: "Show or set the peak hours of a provider, when its profiles' requests are refused", EnsureConfig: true, Run: tune.PeakCmd, Verbs: []string{"set", "add", "rm", "tz", "clear", "pause", "resume"}},
 		{Name: "--which", Args: "<profile> <model> [--json]", Desc: "Show where a Claude model is routed in a profile (offline)", EnsureConfig: true, Run: core.WhichCmd},
