@@ -878,12 +878,14 @@ func TestChangelogHasADatedSectionForTheVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	re := regexp.MustCompile(`(?m)^## \[` + regexp.QuoteMeta(server.ProxyVersion) + `\] - \d{4}-\d{2}-\d{2}$`)
+	// A Windows checkout may have CRLF line ends: allow the \r before the end of a line.
+	re := regexp.MustCompile(`(?m)^## \[` + regexp.QuoteMeta(server.ProxyVersion) + `\] - \d{4}-\d{2}-\d{2}\r?$`)
 	loc := re.FindStringIndex(text)
 	if loc == nil {
 		t.Fatalf("CHANGELOG.md has no section %q (## [%s] - YYYY-MM-DD)", server.ProxyVersion, server.ProxyVersion)
 	}
-	if unreleased := strings.Index(text, "\n## [Unreleased]\n"); unreleased < 0 || unreleased > loc[0] {
+	unreleased := regexp.MustCompile(`(?m)^## \[Unreleased\]\r?$`).FindStringIndex(text)
+	if unreleased == nil || unreleased[0] > loc[0] {
 		t.Errorf("the section of %s is not below [Unreleased]", server.ProxyVersion)
 	}
 }
