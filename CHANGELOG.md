@@ -9,6 +9,15 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+### Fixed
+- A long answer from the Codex backend no longer gets the request dropped and asked again (a `/compact` of a huge
+  conversation: the backend is silent for 11-14 minutes before its first token, and Claude Code gave up after 5
+  minutes and sent the same request again, again and again). While the backend is silent the stream now gets a `ping`
+  event every 15 seconds after `message_start`, as the Anthropic API does, so the client sees a live stream.
+- A client that leaves while its stream is silent is noticed at once (its connection is watched, as it already was
+  for a request without streaming): the request is canceled at the backend, where it used to run on until its first
+  write failed, holding the conversation's connection and making the next try fall back to HTTP.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
