@@ -9,6 +9,8 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Fixed
 - A long answer from the Codex backend no longer gets the request dropped and asked again (a `/compact` of a huge
   conversation: the backend is silent for 11-14 minutes before its first token, and Claude Code gave up after 5
@@ -661,7 +663,9 @@ First release of ccgp as an independent project.
 - Parallel requests no longer share one connection: they are spread over 7 connections per backend, so one
   busy connection does not slow down the others.
 
-[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.1.0...v0.2.1
