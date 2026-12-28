@@ -266,11 +266,17 @@ func HandleCodexMessages(c *fiber.Ctx, cfg *config.Config, s *oauth.Session) err
 	wsCtx := codex.WithDigest(codex.WithRouting(ctx, routing), digest)
 	trace := obs.NewUpstreamTrace()
 	trace.NonStream = !wantStream
+	// A client that gives up while the backend is silent (a long answer: minutes
+	// without a byte) shows on its connection, not in a failed write: nothing
+	// is written then. The watch ends with the handler, or with the stream.
+	stopWatch := rt.WatchClientGone(c.Context().Conn(), cancel)
+	streaming := false
+	defer func() {
+		if !streaming {
+			stopWatch()
+		}
+	}()
 	if !wantStream {
-		// Nothing reaches the client before the reply is complete, so its going
-		// away shows on its connection, not in a failed write.
-		stop := rt.WatchClientGone(c.Context().Conn(), cancel)
-		defer stop()
 		c.Context().SetConnectionClose()
 	}
 	trace.Routing = routing
@@ -476,15 +482,17 @@ func HandleCodexMessages(c *fiber.Ctx, cfg *config.Config, s *oauth.Session) err
 	// The access line is printed when the handler returns, before the stream
 	// ends; a failure inside the stream gets its own line.
 	release := rt.DeferActive(c)
+	streaming = true // the stream ends the watch
 	c.Context().SetBodyStreamWriter(func(w *bufio.Writer) {
 		defer release()
 		defer cancel()
+		defer stopWatch()
+		sw := rt.NewStreamWriter(w)
+		// The backend may stay silent for minutes: a ping now and then tells the
+		// client the stream is alive (it would give up and ask again).
+		defer sw.KeepAlive(rt.StreamPingEvery, cancel)()
 		tr := &sse.Translator{Model: probe.Model, Emit: retry.Emit(func(ev string, data any) {
-			if err := rt.WriteSSEEvent(w, ev, data); err != nil {
-				cancel() // client gone: abort upstream
-				return
-			}
-			if err := w.Flush(); err != nil {
+			if err := sw.Event(ev, data); err != nil {
 				cancel() // client gone: abort upstream
 			}
 		})}

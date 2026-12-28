@@ -110,11 +110,23 @@ func TestWatchClientGoneIgnoresAConnectionThatIsNotTCP(t *testing.T) {
 // not (the client left while ccgp waited for the headers: once only a race of
 // the first case on a slow runner, which left no canceled line).
 func TestNonStreamReplyIsCanceledWhenTheClientGoesAway(t *testing.T) {
-	t.Run("reply started", func(t *testing.T) { nonStreamClientLeaves(t, true) })
-	t.Run("before the reply", func(t *testing.T) { nonStreamClientLeaves(t, false) })
+	t.Run("reply started", func(t *testing.T) { clientLeaves(t, false, true) })
+	t.Run("before the reply", func(t *testing.T) { clientLeaves(t, false, false) })
 }
 
-func nonStreamClientLeaves(t *testing.T, started bool) {
+// A stream is silent as long as the backend is (a long answer takes minutes to
+// its first token): the client that gives up meanwhile shows on its connection
+// only, and the request must not go on at the backend until its first write
+// fails (it held the conversation's connection for the retry that followed).
+func TestStreamIsCanceledWhenTheClientGoesAway(t *testing.T) {
+	t.Run("silent after message_start", func(t *testing.T) { clientLeaves(t, true, true) })
+	t.Run("before the reply", func(t *testing.T) { clientLeaves(t, true, false) })
+}
+
+// clientLeaves sends a request, waits until the backend holds it (and, for a
+// stream that has begun, until the client has its message_start), closes the
+// client's connection and expects the upstream call to be canceled.
+func clientLeaves(t *testing.T, stream, started bool) {
 	received := make(chan struct{}, 1)
 	canceled := make(chan struct{}, 1)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -161,12 +173,25 @@ func nonStreamClientLeaves(t *testing.T, started bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := `{"model":"claude-opus-5-5","max_tokens":10,"stream":false,"messages":[{"role":"user","content":"hi"}]}`
+	body := fmt.Sprintf(`{"model":"claude-opus-5-5","max_tokens":10,"stream":%t,"messages":[{"role":"user","content":"hi"}]}`, stream)
 	_, _ = fmt.Fprintf(conn, "POST /call/secret/v1/messages HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
 	select {
 	case <-received:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the backend got no request")
+	}
+	if stream && started {
+		// The client has its message_start: the stream is under way, silent.
+		_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		var got []byte
+		buf := make([]byte, 4096)
+		for !bytes.Contains(got, []byte("message_start")) {
+			n, err := conn.Read(buf)
+			got = append(got, buf[:n]...)
+			if err != nil {
+				t.Fatalf("no message_start before the client left: %v, got %q", err, got)
+			}
+		}
 	}
 	_ = conn.Close()
 	select {
@@ -179,10 +204,18 @@ func nonStreamClientLeaves(t *testing.T, started bool) {
 	for !strings.Contains(al.String(), "POST") && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !strings.Contains(al.String(), "| non-stream") {
-		t.Errorf("access line lacks the non-stream note: %q", al.String())
+	what, note := "non-stream reply", "| non-stream"
+	if stream {
+		what = "stream"
 	}
-	if !strings.Contains(sl.String(), "non-stream reply canceled by client after") {
+	if got := strings.Contains(al.String(), note); got == stream {
+		t.Errorf("access line %q: the non-stream note is %t, want %t", al.String(), got, !stream)
+	}
+	// A stream's own line comes when its writer ends, after the access line.
+	for !strings.Contains(sl.String(), what+" canceled by client after") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(sl.String(), what+" canceled by client after") {
 		t.Errorf("log lacks the canceled line: %q", sl.String())
 	}
 	if !started && !strings.Contains(sl.String(), "before the reply started") {
@@ -202,6 +235,44 @@ func TestNonStreamReplyClosesTheConnection(t *testing.T) {
 	}
 	if !lastCodexClose {
 		t.Error("the reply did not close its connection")
+	}
+}
+
+// While the backend is silent after its first event (a long answer takes
+// minutes to its first token) the client gets pings, between message_start and
+// the first block, and the stream still ends the usual way.
+func TestStreamGetsPingsWhileTheBackendIsSilent(t *testing.T) {
+	old := rt.StreamPingEvery
+	rt.StreamPingEvery = 20 * time.Millisecond
+	t.Cleanup(func() { rt.StreamPingEvery = old })
+
+	backend := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\n"))
+		w.(http.Flusher).Flush()
+		time.Sleep(500 * time.Millisecond) // the backend thinks
+		_, _ = w.Write([]byte(
+			"data: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"m\",\"type\":\"message\"}}\n\n" +
+				"data: {\"type\":\"response.output_text.delta\",\"item_id\":\"m\",\"delta\":\"hi\"}\n\n" +
+				"data: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"m\",\"type\":\"message\"}}\n\n" +
+				"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\"}}\n\n"))
+	})
+	status, body, _, _ := codexCall(t, backend, time.Minute)
+	if status != fiber.StatusOK {
+		t.Fatalf("status %d, body %q", status, body)
+	}
+	start := strings.Index(body, "event: message_start")
+	ping := strings.Index(body, "event: ping")
+	block := strings.Index(body, "event: content_block_start")
+	if start < 0 || ping < start || block < ping {
+		t.Fatalf("want message_start, ping, content_block_start in this order, got %q", body)
+	}
+	if n := strings.Count(body, "event: ping"); n < 2 {
+		t.Errorf("%d pings in half a second of silence at 20 ms, want several: %q", n, body)
+	}
+	if !strings.Contains(body, `"hi"`) || !strings.HasSuffix(strings.TrimSpace(body), "}") || !strings.Contains(body, "event: message_stop") {
+		t.Errorf("the stream does not end the usual way: %q", body)
 	}
 }
 
