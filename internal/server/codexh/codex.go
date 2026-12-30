@@ -156,6 +156,9 @@ func logUpstreamEnd(ctx context.Context, tr *sse.Translator, trace *obs.Upstream
 	if tr.Failed != "" && ctx.Err() == nil {
 		obs.NoteBreak(tr.Failed, trace.PingClosed(end), false)
 	}
+	if n := tr.Searches(); n > 0 {
+		_, _ = fmt.Fprintf(shared.LogOut, "[%s] web search [%s] %s: the backend ran %d search(es)\n", end.Format("15:04:05"), profile, mapped, n)
+	}
 	what := "stream"
 	trace.Mu.Lock()
 	if trace.NonStream {

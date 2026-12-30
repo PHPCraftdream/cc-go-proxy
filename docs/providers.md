@@ -39,6 +39,11 @@ ccgp --login codex --device   # device code instead, for machines without a brow
 - Requests become Responses API calls to `https://chatgpt.com/backend-api/codex/responses`: text, images,
   tools, tool results and reasoning. The reasoning `encrypted_content` travels in the thinking block's
   signature (prefix `ccgp1:`), so reasoning survives across turns.
+- Claude Code's WebSearch works: it asks for Anthropic's `web_search_*` server tool, and ccgp hands that to the
+  backend's own `web_search` (with the allowed and blocked domains of the call), then turns the backend's
+  searches and the sources it cites back into `server_tool_use` and `web_search_tool_result` blocks. The log
+  shows `web search [profile] model: the backend ran N search(es)`. Other server tools (`bash_*`, `text_editor_*`, ...)
+  have no counterpart and are left out of the request.
 
 ### Model mapping for Codex
 

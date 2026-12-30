@@ -800,6 +800,49 @@ func TestItemHashesMatchMarshalReference(t *testing.T) {
 	}
 }
 
+func TestWebSearchServerToolBecomesTheBackendsSearch(t *testing.T) {
+	cases := []struct {
+		name, tools, choice, wantTools, wantChoice string
+	}{
+		{
+			name:       "plain search next to a function tool",
+			tools:      `[{"name":"Read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]`,
+			choice:     `{"type":"auto"}`,
+			wantTools:  `[{"type":"function","name":"Read","parameters":{"type":"object"},"strict":false},{"type":"web_search"}]`,
+			wantChoice: `"auto"`,
+		},
+		{
+			name:       "domain filters and the forced choice",
+			tools:      `[{"type":"web_search_20250305","name":"web_search","allowed_domains":["go.dev"],"blocked_domains":["example.com"]}]`,
+			choice:     `{"type":"tool","name":"web_search"}`,
+			wantTools:  `[{"type":"web_search","filters":{"allowed_domains":["go.dev"],"blocked_domains":["example.com"]}}]`,
+			wantChoice: `{"type":"web_search"}`,
+		},
+		{
+			name:       "a second search tool adds nothing and other server tools stay out",
+			tools:      `[{"type":"web_search_20250305","name":"web_search"},{"type":"web_search_20260101","name":"web_search"},{"type":"bash_20250124","name":"bash"}]`,
+			choice:     `{"type":"tool","name":"Read"}`,
+			wantTools:  `[{"type":"web_search"}]`,
+			wantChoice: `{"name":"Read","type":"function"}`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := `{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":` + c.tools + `,"tool_choice":` + c.choice + `}`
+			req, _, err := ConvertRequest([]byte(body), "gpt-5", "s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := mustJSON(t, req.Tools); got != c.wantTools {
+				t.Errorf("tools = %s, want %s", got, c.wantTools)
+			}
+			if got := mustJSON(t, req.ToolChoice); got != c.wantChoice {
+				t.Errorf("tool_choice = %s, want %s", got, c.wantChoice)
+			}
+		})
+	}
+}
+
 func BenchmarkItemHashes(b *testing.B) {
 	const itemBytes = 1 << 20
 	input := []any{
