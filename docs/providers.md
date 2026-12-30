@@ -113,6 +113,9 @@ z.ai has three effort levels, so Claude Code's five are converted by the provide
 `low` → `low`, `medium` → `high`, `high` / `xhigh` / `max` → `max`.
 <!-- ccgp:preset:zai end -->
 
+Claude Code's WebSearch needs no help here: the `web_search_*` server tool goes to z.ai unconverted, and z.ai
+answers it with `server_tool_use` and `web_search_tool_result` blocks itself (checked with a request without streaming).
+
 Any `anthropic_compat` provider can set its own `effort_map`.
 `count_tokens` is forwarded; if an endpoint lacks it, a length estimate keeps Claude Code working.
 
