@@ -9,6 +9,8 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-30
+
 ### Fixed
 - Claude Code's WebSearch works on the `codex` provider. ccgp used to drop the `web_search_20250305` server tool
   without a word, so the model got a request with no search and answered "web search is not available" (and gave
@@ -678,7 +680,8 @@ First release of ccgp as an independent project.
 - Parallel requests no longer share one connection: they are spread over 7 connections per backend, so one
   busy connection does not slow down the others.
 
-[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/PHPCraftdream/cc-go-proxy/compare/v0.3.0...v0.3.1
