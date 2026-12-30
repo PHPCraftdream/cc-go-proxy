@@ -113,9 +113,9 @@ type Translator struct {
 	sent    []string          // kinds of the blocks started, a repeat in a row once
 	open    map[string]*block // item id -> open block
 	toolUse bool
-	// Web searches: ids of the ones whose result block is still to come, and how
-	// many ran. The answer after a search is sent whole, once its sources are known.
-	searches []string
+	// Web searches: the ones whose result block is still to come, and how many
+	// ran. The answer after a search is sent whole, once its sources are known.
+	searches []search.Call
 	nSearch  int
 	done     bool
 	retry    bool
@@ -451,7 +451,7 @@ func (t *Translator) searchCall(itemID string, a *search.Action) {
 	t.openBlock(itemID, "server_tool_use", cb)
 	t.delta(itemID, map[string]any{"type": "input_json_delta", "partial_json": input})
 	t.closeBlock(itemID)
-	t.searches = append(t.searches, id)
+	t.searches = append(t.searches, search.NewCall(id, a))
 	t.nSearch++
 }
 
@@ -468,17 +468,13 @@ func (t *Translator) searchAnswer(itemID string, parts []search.Part) {
 	t.closeBlock(itemID)
 }
 
-// searchResults sends a result block for every search still waiting for one.
-// The sources belong to the last of them: the backend does not say which
-// search found which.
+// searchResults sends a result block for every search still waiting for one,
+// each with the cited pages it looked at (search.Split).
 func (t *Translator) searchResults(sources []map[string]any) {
-	for i, id := range t.searches {
-		var s []map[string]any
-		if i == len(t.searches)-1 {
-			s = sources
-		}
-		key := id + "/result"
-		t.openBlock(key, "web_search_tool_result", search.Result(id, s))
+	pages := search.Split(t.searches, sources)
+	for i, c := range t.searches {
+		key := c.ID + "/result"
+		t.openBlock(key, "web_search_tool_result", search.Result(c.ID, pages[i]))
 		t.closeBlock(key)
 	}
 	t.searches = nil

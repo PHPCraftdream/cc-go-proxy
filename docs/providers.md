@@ -41,9 +41,13 @@ ccgp --login codex --device   # device code instead, for machines without a brow
   signature (prefix `ccgp1:`), so reasoning survives across turns.
 - Claude Code's WebSearch works: it asks for Anthropic's `web_search_*` server tool, and ccgp hands that to the
   backend's own `web_search` (with the allowed and blocked domains of the call), then turns the backend's
-  searches and the sources it cites back into `server_tool_use` and `web_search_tool_result` blocks. The log
+  searches and the sources it cites back into `server_tool_use` and `web_search_tool_result` blocks (each search
+  gets the cited pages it looked at). The backend keeps to the allowed and blocked domains in its searches (a
+  blocked site's pages are not among the results, an allowed one's subdomains are); that it also refuses to open a blocked
+  page when the model names its address is not checked. The log
   shows `web search [profile] model: the backend ran N search(es)`. Other server tools (`bash_*`, `text_editor_*`, ...)
-  have no counterpart and are left out of the request.
+  have no counterpart and are left out of the request; the log names each one once
+  (`tool left out [profile] model: "bash_20250124" has no counterpart on the Codex backend`).
 
 ### Model mapping for Codex
 

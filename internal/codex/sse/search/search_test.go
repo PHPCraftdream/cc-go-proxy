@@ -53,6 +53,19 @@ func call(id, query string) []string {
 	}
 }
 
+// callSeeing is a finished search that names the pages it looked at.
+func callSeeing(id, query string, pages ...string) []string {
+	q, _ := json.Marshal(query)
+	var srcs []string
+	for _, p := range pages {
+		srcs = append(srcs, `{"type":"url","url":"`+p+`"}`)
+	}
+	return []string{
+		`{"type":"response.output_item.added","item":{"id":"` + id + `","type":"web_search_call","status":"searching"}}`,
+		`{"type":"response.output_item.done","item":{"id":"` + id + `","type":"web_search_call","status":"completed","action":{"type":"search","query":` + string(q) + `,"sources":[` + strings.Join(srcs, ",") + `]}}}`,
+	}
+}
+
 func answer(id, text string, urls ...string) []string {
 	var anns []string
 	for _, u := range urls {
@@ -144,7 +157,7 @@ func TestSearchQueryIsEscaped(t *testing.T) {
 	}
 }
 
-func TestSeveralSearchesGetAResultEachAndTheSourcesGoToTheLast(t *testing.T) {
+func TestSeveralSearchesGetAResultEachAndTheSourcesGoToTheLastWhenNoPagesAreNamed(t *testing.T) {
 	_, msg := run(t, lines(
 		[]string{created}, call("ws_1", "one"), call("ws_2", "two"),
 		answer("msg_1", "done", "https://a.example/"),
@@ -255,5 +268,64 @@ func TestResultWithoutSourcesIsAnEmptyListNotNull(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"content":[]`) {
 		t.Errorf("result = %s", raw)
+	}
+}
+
+func TestCitedPagesGoToTheSearchThatLookedAtThem(t *testing.T) {
+	_, msg := run(t, lines(
+		[]string{created},
+		callSeeing("ws_1", "one", "https://a.example/x", "https://shared.example/"),
+		callSeeing("ws_2", "two", "https://b.example/y#top", "https://shared.example/"),
+		// The citations carry utm_source=openai, a source may not.
+		answer("msg_1", "done",
+			"https://b.example/y?utm_source=openai", "https://a.example/x?utm_source=openai",
+			"https://shared.example/?utm_source=openai", "https://nobody.example/"),
+		[]string{completed})...)
+	b := blocks(msg)
+	if len(b) != 5 {
+		t.Fatalf("blocks = %v", b)
+	}
+	urls := func(r map[string]any) []string {
+		var out []string
+		for _, h := range r["content"].([]any) {
+			out = append(out, h.(map[string]any)["url"].(string))
+		}
+		return out
+	}
+	if b[2]["tool_use_id"] != "srvtoolu_1" || b[3]["tool_use_id"] != "srvtoolu_2" {
+		t.Fatalf("results = %v, %v", b[2], b[3])
+	}
+	// Cited order is kept inside a result; a page nobody named goes to the last.
+	if got, want := urls(b[2]), []string{"https://a.example/x?utm_source=openai", "https://shared.example/?utm_source=openai"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("first result = %v, want %v", got, want)
+	}
+	if got, want := urls(b[3]), []string{"https://b.example/y?utm_source=openai", "https://nobody.example/"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("second result = %v, want %v", got, want)
+	}
+}
+
+func TestSplitSharesPagesOutByWhoLookedAtThem(t *testing.T) {
+	page := func(u string) map[string]any { return map[string]any{"url": u} }
+	one := search.NewCall("a", &search.Action{Sources: []search.Source{{URL: "https://x.example/p"}, {URL: "https://both.example/"}}})
+	two := search.NewCall("b", &search.Action{Sources: []search.Source{{URL: "https://both.example/#frag"}, {URL: "https://y.example/p?utm_source=openai&k=v"}}})
+
+	got := search.Split([]search.Call{one, two}, []map[string]any{
+		page("https://both.example/"), page("https://y.example/p?k=v"), page("https://x.example/p?utm_source=openai"), page("https://none.example/"),
+	})
+	if len(got) != 2 || len(got[0]) != 2 || len(got[1]) != 2 {
+		t.Fatalf("split = %v", got)
+	}
+	if got[0][0]["url"] != "https://both.example/" || got[0][1]["url"] != "https://x.example/p?utm_source=openai" {
+		t.Errorf("first = %v: the first search to know a page keeps it", got[0])
+	}
+	if got[1][0]["url"] != "https://y.example/p?k=v" || got[1][1]["url"] != "https://none.example/" {
+		t.Errorf("second = %v: an unknown page goes to the last", got[1])
+	}
+
+	if got := search.Split(nil, []map[string]any{page("https://x.example/")}); len(got) != 0 {
+		t.Errorf("no searches, but pages were placed: %v", got)
+	}
+	if got := search.Split([]search.Call{search.NewCall("a", nil)}, nil); len(got) != 1 || len(got[0]) != 0 {
+		t.Errorf("no pages: %v", got)
 	}
 }

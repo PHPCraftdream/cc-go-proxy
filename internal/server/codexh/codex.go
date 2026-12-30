@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/codex"
@@ -176,6 +177,23 @@ func logUpstreamEnd(ctx context.Context, tr *sse.Translator, trace *obs.Upstream
 	}
 }
 
+// droppedSeen holds the left-out tools already reported, per profile, so a
+// client that sends one with every request is told once.
+var droppedSeen sync.Map
+
+// logDroppedTools says, once per profile and tool, that a server tool of the
+// request was left out: without it a dropped tool shows as a model that
+// answers "not available" with a 200.
+func logDroppedTools(profile, mapped string, dropped []string) {
+	for _, d := range dropped {
+		if _, seen := droppedSeen.LoadOrStore(profile+"\x00"+d, true); seen {
+			continue
+		}
+		_, _ = fmt.Fprintf(shared.LogOut, "[%s] tool left out [%s] %s: %q has no counterpart on the Codex backend\n",
+			time.Now().Format("15:04:05"), profile, mapped, d)
+	}
+}
+
 // codexTurnKind tells where a request stands in its turn from the tail of the
 // converted input. A converted user message puts its tool results first and its
 // text after them, and Claude Code often appends reminder text to a tool
@@ -236,6 +254,7 @@ func HandleCodexMessages(c *fiber.Ctx, cfg *config.Config, s *oauth.Session) err
 	if err != nil {
 		return shared.AnthropicError(c, fiber.StatusBadRequest, "invalid_request_error", err.Error())
 	}
+	logDroppedTools(cfg.Profile, probe.Model+" -> "+model, req.Dropped)
 	baseURL := ""
 	if pr := cfg.Providers[cfg.ProviderName]; pr != nil {
 		baseURL = pr.BaseURL

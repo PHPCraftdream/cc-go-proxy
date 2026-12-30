@@ -843,6 +843,54 @@ func TestWebSearchServerToolBecomesTheBackendsSearch(t *testing.T) {
 	}
 }
 
+func TestSearchAsksForThePagesItLookedAt(t *testing.T) {
+	for _, c := range []struct {
+		name, tools string
+		want        []string
+	}{
+		{"no search", `[{"name":"Read","input_schema":{"type":"object"}}]`, []string{"reasoning.encrypted_content"}},
+		{"a search", `[{"type":"web_search_20250305","name":"web_search"}]`, []string{"reasoning.encrypted_content", SearchSourcesInclude}},
+		{"two search tools ask once", `[{"type":"web_search_20250305","name":"web_search"},{"type":"web_search_20260101","name":"web_search"}]`, []string{"reasoning.encrypted_content", SearchSourcesInclude}},
+	} {
+		req, _, err := ConvertRequest([]byte(`{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":`+c.tools+`}`), "gpt-5", "s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(req.Include, ","); got != strings.Join(c.want, ",") {
+			t.Errorf("%s: include = %s, want %s", c.name, got, strings.Join(c.want, ","))
+		}
+	}
+}
+
+func TestServerToolsLeftOutAreNamed(t *testing.T) {
+	body := `{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":[
+		{"name":"Read","input_schema":{"type":"object"}},
+		{"type":"custom","name":"Mine","input_schema":{"type":"object"}},
+		{"type":"web_search_20250305","name":"web_search"},
+		{"type":"web_search_20260101","name":"web_search"},
+		{"type":"advisor_20260301","name":"advisor"},
+		{"type":"bash_20250124","name":"bash"},
+		{"name":"NoSchema"}]}`
+	req, _, err := ConvertRequest([]byte(body), "gpt-5", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(req.Dropped, ","), "advisor_20260301,bash_20250124,NoSchema"; got != want {
+		t.Errorf("dropped = %s, want %s", got, want)
+	}
+	if sent := mustJSON(t, req); strings.Contains(sent, "advisor") || strings.Contains(sent, "Dropped") {
+		t.Errorf("the left-out list went to the backend: %s", sent)
+	}
+
+	plain, _, err := ConvertRequest([]byte(`{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Read","input_schema":{"type":"object"}}]}`), "gpt-5", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain.Dropped) != 0 {
+		t.Errorf("dropped = %v for a request with plain tools only", plain.Dropped)
+	}
+}
+
 func BenchmarkItemHashes(b *testing.B) {
 	const itemBytes = 1 << 20
 	input := []any{

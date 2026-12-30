@@ -87,6 +87,10 @@ type Request struct {
 	Include           []string   `json:"include"`
 	PromptCacheKey    string     `json:"prompt_cache_key,omitempty"`
 	ServiceTier       string     `json:"service_tier,omitempty"`
+
+	// Dropped names the client's tools left out of the request: server tools
+	// the backend has no counterpart for. Never sent.
+	Dropped []string `json:"-"`
 }
 
 // Tool is a function tool, or the backend's own web_search (Type "web_search",
@@ -108,6 +112,10 @@ type SearchFilters struct {
 
 // WebSearchType is the Responses tool type of the backend's own web search.
 const WebSearchType = "web_search"
+
+// SearchSourcesInclude asks the backend to list, in each search call, the pages
+// the search looked at.
+const SearchSourcesInclude = "web_search_call.action.sources"
 
 func (t Tool) MarshalJSON() ([]byte, error) {
 	type plain Tool
@@ -222,11 +230,15 @@ func (p *ParsedRequest) Convert(model, cacheScope string) (req *Request, wantStr
 			if search == "" {
 				search = t.Name
 				out.Tools = append(out.Tools, searchTool(t))
+				// Names the pages each search looked at, so the cited sources can be
+				// told apart per search.
+				out.Include = append(out.Include, SearchSourcesInclude)
 			}
 			continue
 		}
 		// Other server tools (bash_*, ...) carry no schema: not translatable.
 		if len(t.InputSchema) == 0 || (t.Type != "" && t.Type != "custom") {
+			out.Dropped = append(out.Dropped, droppedName(t))
 			continue
 		}
 		out.Tools = append(out.Tools, Tool{
@@ -259,6 +271,15 @@ func ConvertRequest(body []byte, model, cacheScope string) (*Request, bool, erro
 		return nil, false, err
 	}
 	return parsed.Convert(model, cacheScope)
+}
+
+// droppedName is what the log calls a tool that was left out: its type, or its
+// name when it has none.
+func droppedName(t anthropicTool) string {
+	if t.Type != "" && t.Type != "custom" {
+		return t.Type
+	}
+	return t.Name
 }
 
 // searchTool is the backend's web_search carrying the domain filters of an

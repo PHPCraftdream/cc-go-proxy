@@ -577,3 +577,65 @@ func TestUpstreamEndNamesANonStreamReply(t *testing.T) {
 		}
 	}
 }
+
+// A server tool left out of the request is named in the log once per profile:
+// the model's own "not available" answer says nothing of it.
+func TestLeftOutToolIsReportedOncePerProfile(t *testing.T) {
+	droppedSeen.Range(func(k, _ any) bool { droppedSeen.Delete(k); return true })
+	var buf bytes.Buffer
+	old := shared.LogOut
+	shared.LogOut = &buf
+	t.Cleanup(func() { shared.LogOut = old })
+
+	logDroppedTools("codex", "a -> b", []string{"advisor_20260301", "bash_20250124"})
+	logDroppedTools("codex", "a -> b", []string{"advisor_20260301"})
+	logDroppedTools("codex2", "a -> b", []string{"advisor_20260301", "x\ny"})
+	logDroppedTools("codex", "a -> b", nil)
+
+	got := buf.String()
+	if n := strings.Count(got, "\n"); n != 4 {
+		t.Errorf("%d lines, want 4:\n%s", n, got)
+	}
+	for _, want := range []string{
+		`tool left out [codex] a -> b: "advisor_20260301" has no counterpart on the Codex backend`,
+		`tool left out [codex] a -> b: "bash_20250124"`,
+		`tool left out [codex2] a -> b: "advisor_20260301"`,
+		`"x\ny"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, `[codex] a -> b: "advisor_20260301"`) != 1 {
+		t.Errorf("a tool was reported twice for one profile:\n%s", got)
+	}
+}
+
+// The backend's searches are counted in the log, so a search that did not run
+// is as visible as one that did.
+func TestWebSearchLineCountsTheBackendsSearches(t *testing.T) {
+	var buf bytes.Buffer
+	old := shared.LogOut
+	shared.LogOut = &buf
+	t.Cleanup(func() { shared.LogOut = old })
+
+	tr := &sse.Translator{Model: "m", Emit: func(string, any) {}}
+	stream := "" +
+		`data: {"type":"response.created","response":{"id":"resp_1"}}` + "\n\n" +
+		`data: {"type":"response.output_item.added","item":{"id":"ws_1","type":"web_search_call","status":"searching"}}` + "\n\n" +
+		`data: {"type":"response.output_item.done","item":{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"go release"}}}` + "\n\n" +
+		`data: {"type":"response.completed","response":{"id":"resp_1","usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
+	if err := tr.Run(strings.NewReader(stream)); err != nil {
+		t.Fatal(err)
+	}
+	logUpstreamEnd(context.Background(), tr, obs.NewUpstreamTrace(), &http.Response{Header: http.Header{}}, "codex", "a -> b", 10)
+	if got := buf.String(); !strings.Contains(got, "web search [codex] a -> b: the backend ran 1 search(es)\n") {
+		t.Errorf("log %q", got)
+	}
+
+	buf.Reset()
+	logUpstreamEnd(context.Background(), &sse.Translator{}, obs.NewUpstreamTrace(), &http.Response{Header: http.Header{}}, "codex", "a -> b", 10)
+	if buf.Len() != 0 {
+		t.Errorf("a reply without a search was logged: %q", buf.String())
+	}
+}
