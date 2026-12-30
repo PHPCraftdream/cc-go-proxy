@@ -56,10 +56,12 @@ type anthropicBlock struct {
 }
 
 type anthropicTool struct {
-	Type        string          `json:"type"`
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"input_schema"`
+	Type           string          `json:"type"`
+	Name           string          `json:"name"`
+	Description    string          `json:"description"`
+	InputSchema    json.RawMessage `json:"input_schema"`
+	AllowedDomains []string        `json:"allowed_domains"`
+	BlockedDomains []string        `json:"blocked_domains"`
 }
 
 type anthropicChoice struct {
@@ -85,14 +87,45 @@ type Request struct {
 	Include           []string   `json:"include"`
 	PromptCacheKey    string     `json:"prompt_cache_key,omitempty"`
 	ServiceTier       string     `json:"service_tier,omitempty"`
+
+	// Dropped names the client's tools left out of the request: server tools
+	// the backend has no counterpart for. Never sent.
+	Dropped []string `json:"-"`
 }
 
+// Tool is a function tool, or the backend's own web_search (Type "web_search",
+// which carries nothing but its domain filters).
 type Tool struct {
 	Type        string          `json:"type"`
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Parameters  json.RawMessage `json:"parameters"`
 	Strict      bool            `json:"strict"`
+	Filters     *SearchFilters  `json:"filters,omitempty"`
+}
+
+// SearchFilters limit where the backend's web search looks.
+type SearchFilters struct {
+	AllowedDomains []string `json:"allowed_domains,omitempty"`
+	BlockedDomains []string `json:"blocked_domains,omitempty"`
+}
+
+// WebSearchType is the Responses tool type of the backend's own web search.
+const WebSearchType = "web_search"
+
+// SearchSourcesInclude asks the backend to list, in each search call, the pages
+// the search looked at.
+const SearchSourcesInclude = "web_search_call.action.sources"
+
+func (t Tool) MarshalJSON() ([]byte, error) {
+	type plain Tool
+	if t.Type != WebSearchType {
+		return json.Marshal(plain(t))
+	}
+	return json.Marshal(struct {
+		Type    string         `json:"type"`
+		Filters *SearchFilters `json:"filters,omitempty"`
+	}{t.Type, t.Filters})
 }
 
 type Reasoning struct {
@@ -190,9 +223,22 @@ func (p *ParsedRequest) Convert(model, cacheScope string) (req *Request, wantStr
 		out.Input = append(out.Input, items...)
 	}
 
+	search := ""
 	for _, t := range in.Tools {
-		// Server tools (web_search_*, bash_*, ...) carry no schema: not translatable.
+		// The server tool web_search_* runs on the backend's own web_search.
+		if strings.HasPrefix(t.Type, "web_search") {
+			if search == "" {
+				search = t.Name
+				out.Tools = append(out.Tools, searchTool(t))
+				// Names the pages each search looked at, so the cited sources can be
+				// told apart per search.
+				out.Include = append(out.Include, SearchSourcesInclude)
+			}
+			continue
+		}
+		// Other server tools (bash_*, ...) carry no schema: not translatable.
 		if len(t.InputSchema) == 0 || (t.Type != "" && t.Type != "custom") {
+			out.Dropped = append(out.Dropped, droppedName(t))
 			continue
 		}
 		out.Tools = append(out.Tools, Tool{
@@ -201,6 +247,9 @@ func (p *ParsedRequest) Convert(model, cacheScope string) (req *Request, wantStr
 		})
 	}
 	out.ToolChoice = toolChoice(in.ToolChoice)
+	if c := in.ToolChoice; search != "" && c != nil && c.Type == "tool" && c.Name == search {
+		out.ToolChoice = map[string]string{"type": WebSearchType}
+	}
 	if len(out.Tools) == 0 {
 		out.ToolChoice = "auto"
 	}
@@ -222,6 +271,25 @@ func ConvertRequest(body []byte, model, cacheScope string) (*Request, bool, erro
 		return nil, false, err
 	}
 	return parsed.Convert(model, cacheScope)
+}
+
+// droppedName is what the log calls a tool that was left out: its type, or its
+// name when it has none.
+func droppedName(t anthropicTool) string {
+	if t.Type != "" && t.Type != "custom" {
+		return t.Type
+	}
+	return t.Name
+}
+
+// searchTool is the backend's web_search carrying the domain filters of an
+// Anthropic web_search_* server tool.
+func searchTool(t anthropicTool) Tool {
+	out := Tool{Type: WebSearchType}
+	if len(t.AllowedDomains) > 0 || len(t.BlockedDomains) > 0 {
+		out.Filters = &SearchFilters{AllowedDomains: t.AllowedDomains, BlockedDomains: t.BlockedDomains}
+	}
+	return out
 }
 
 func effort(t *anthropicThink) string {

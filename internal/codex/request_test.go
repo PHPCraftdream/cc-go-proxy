@@ -800,6 +800,97 @@ func TestItemHashesMatchMarshalReference(t *testing.T) {
 	}
 }
 
+func TestWebSearchServerToolBecomesTheBackendsSearch(t *testing.T) {
+	cases := []struct {
+		name, tools, choice, wantTools, wantChoice string
+	}{
+		{
+			name:       "plain search next to a function tool",
+			tools:      `[{"name":"Read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]`,
+			choice:     `{"type":"auto"}`,
+			wantTools:  `[{"type":"function","name":"Read","parameters":{"type":"object"},"strict":false},{"type":"web_search"}]`,
+			wantChoice: `"auto"`,
+		},
+		{
+			name:       "domain filters and the forced choice",
+			tools:      `[{"type":"web_search_20250305","name":"web_search","allowed_domains":["go.dev"],"blocked_domains":["example.com"]}]`,
+			choice:     `{"type":"tool","name":"web_search"}`,
+			wantTools:  `[{"type":"web_search","filters":{"allowed_domains":["go.dev"],"blocked_domains":["example.com"]}}]`,
+			wantChoice: `{"type":"web_search"}`,
+		},
+		{
+			name:       "a second search tool adds nothing and other server tools stay out",
+			tools:      `[{"type":"web_search_20250305","name":"web_search"},{"type":"web_search_20260101","name":"web_search"},{"type":"bash_20250124","name":"bash"}]`,
+			choice:     `{"type":"tool","name":"Read"}`,
+			wantTools:  `[{"type":"web_search"}]`,
+			wantChoice: `{"name":"Read","type":"function"}`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := `{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":` + c.tools + `,"tool_choice":` + c.choice + `}`
+			req, _, err := ConvertRequest([]byte(body), "gpt-5", "s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := mustJSON(t, req.Tools); got != c.wantTools {
+				t.Errorf("tools = %s, want %s", got, c.wantTools)
+			}
+			if got := mustJSON(t, req.ToolChoice); got != c.wantChoice {
+				t.Errorf("tool_choice = %s, want %s", got, c.wantChoice)
+			}
+		})
+	}
+}
+
+func TestSearchAsksForThePagesItLookedAt(t *testing.T) {
+	for _, c := range []struct {
+		name, tools string
+		want        []string
+	}{
+		{"no search", `[{"name":"Read","input_schema":{"type":"object"}}]`, []string{"reasoning.encrypted_content"}},
+		{"a search", `[{"type":"web_search_20250305","name":"web_search"}]`, []string{"reasoning.encrypted_content", SearchSourcesInclude}},
+		{"two search tools ask once", `[{"type":"web_search_20250305","name":"web_search"},{"type":"web_search_20260101","name":"web_search"}]`, []string{"reasoning.encrypted_content", SearchSourcesInclude}},
+	} {
+		req, _, err := ConvertRequest([]byte(`{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":`+c.tools+`}`), "gpt-5", "s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(req.Include, ","); got != strings.Join(c.want, ",") {
+			t.Errorf("%s: include = %s, want %s", c.name, got, strings.Join(c.want, ","))
+		}
+	}
+}
+
+func TestServerToolsLeftOutAreNamed(t *testing.T) {
+	body := `{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":[
+		{"name":"Read","input_schema":{"type":"object"}},
+		{"type":"custom","name":"Mine","input_schema":{"type":"object"}},
+		{"type":"web_search_20250305","name":"web_search"},
+		{"type":"web_search_20260101","name":"web_search"},
+		{"type":"advisor_20260301","name":"advisor"},
+		{"type":"bash_20250124","name":"bash"},
+		{"name":"NoSchema"}]}`
+	req, _, err := ConvertRequest([]byte(body), "gpt-5", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(req.Dropped, ","), "advisor_20260301,bash_20250124,NoSchema"; got != want {
+		t.Errorf("dropped = %s, want %s", got, want)
+	}
+	if sent := mustJSON(t, req); strings.Contains(sent, "advisor") || strings.Contains(sent, "Dropped") {
+		t.Errorf("the left-out list went to the backend: %s", sent)
+	}
+
+	plain, _, err := ConvertRequest([]byte(`{"model":"claude-x","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Read","input_schema":{"type":"object"}}]}`), "gpt-5", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain.Dropped) != 0 {
+		t.Errorf("dropped = %v for a request with plain tools only", plain.Dropped)
+	}
+}
+
 func BenchmarkItemHashes(b *testing.B) {
 	const itemBytes = 1 << 20
 	input := []any{

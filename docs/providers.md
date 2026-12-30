@@ -39,6 +39,15 @@ ccgp --login codex --device   # device code instead, for machines without a brow
 - Requests become Responses API calls to `https://chatgpt.com/backend-api/codex/responses`: text, images,
   tools, tool results and reasoning. The reasoning `encrypted_content` travels in the thinking block's
   signature (prefix `ccgp1:`), so reasoning survives across turns.
+- Claude Code's WebSearch works: it asks for Anthropic's `web_search_*` server tool, and ccgp hands that to the
+  backend's own `web_search` (with the allowed and blocked domains of the call), then turns the backend's
+  searches and the sources it cites back into `server_tool_use` and `web_search_tool_result` blocks (each search
+  gets the cited pages it looked at). The backend keeps to the allowed and blocked domains in its searches (a
+  blocked site's pages are not among the results, an allowed one's subdomains are); that it also refuses to open a blocked
+  page when the model names its address is not checked. The log
+  shows `web search [profile] model: the backend ran N search(es)`. Other server tools (`bash_*`, `text_editor_*`, ...)
+  have no counterpart and are left out of the request; the log names each one once
+  (`tool left out [profile] model: "bash_20250124" has no counterpart on the Codex backend`).
 
 ### Model mapping for Codex
 
@@ -103,6 +112,9 @@ built-in preset:
 z.ai has three effort levels, so Claude Code's five are converted by the provider's `effort_map`:
 `low` → `low`, `medium` → `high`, `high` / `xhigh` / `max` → `max`.
 <!-- ccgp:preset:zai end -->
+
+Claude Code's WebSearch needs no help here: the `web_search_*` server tool goes to z.ai unconverted, and z.ai
+answers it with `server_tool_use` and `web_search_tool_result` blocks itself (checked with a request without streaming).
 
 Any `anthropic_compat` provider can set its own `effort_map`.
 `count_tokens` is forwarded; if an endpoint lacks it, a length estimate keeps Claude Code working.

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/codex"
+	"github.com/PHPCraftdream/cc-go-proxy/internal/codex/sse/search"
 )
 
 // ErrRetry ends Run when the backend failed in a way worth one more try
@@ -35,6 +36,9 @@ type event struct {
 		Name             string `json:"name"`
 		Arguments        string `json:"arguments"`
 		EncryptedContent string `json:"encrypted_content"`
+		// web_search_call: what was searched; message: the answer and its citations.
+		Action  *search.Action `json:"action"`
+		Content []search.Part  `json:"content"`
 	} `json:"item"`
 	Response *struct {
 		ID    string `json:"id"`
@@ -109,8 +113,12 @@ type Translator struct {
 	sent    []string          // kinds of the blocks started, a repeat in a row once
 	open    map[string]*block // item id -> open block
 	toolUse bool
-	done    bool
-	retry   bool
+	// Web searches: the ones whose result block is still to come, and how many
+	// ran. The answer after a search is sent whole, once its sources are known.
+	searches []search.Call
+	nSearch  int
+	done     bool
+	retry    bool
 }
 
 // MaxFrameBytes is the largest websocket frame the connection takes.
@@ -224,7 +232,9 @@ func (t *Translator) handle(ev *event) {
 		case "reasoning":
 			t.openBlock(ev.Item.ID, "thinking", map[string]any{"type": "thinking", "thinking": ""})
 		case "message":
-			t.openBlock(ev.Item.ID, "text", map[string]any{"type": "text", "text": ""})
+			if t.nSearch == 0 { // after a search it is sent whole, at its end
+				t.openBlock(ev.Item.ID, "text", map[string]any{"type": "text", "text": ""})
+			}
 		case "function_call":
 			t.toolUse = true
 			t.openBlock(ev.Item.ID, "tool_use", map[string]any{
@@ -246,6 +256,16 @@ func (t *Translator) handle(ev *event) {
 	case "response.output_item.done":
 		if ev.Item == nil {
 			return
+		}
+		switch ev.Item.Type {
+		case "web_search_call":
+			t.searchCall(ev.Item.ID, ev.Item.Action)
+			return
+		case "message":
+			if t.nSearch > 0 {
+				t.searchAnswer(ev.Item.ID, ev.Item.Content)
+				return
+			}
 		}
 		b := t.open[ev.Item.ID]
 		if b == nil {
@@ -376,6 +396,7 @@ func (t *Translator) closeAll() {
 func (t *Translator) finish(ev *event) {
 	t.start("")
 	t.closeAll()
+	t.searchResults(nil)
 	stop := "end_turn"
 	if t.toolUse {
 		stop = "tool_use"
@@ -394,6 +415,9 @@ func (t *Translator) finish(ev *event) {
 				"output_tokens":           u.OutputTokens,
 			}
 		}
+	}
+	if t.nSearch > 0 {
+		usage["server_tool_use"] = map[string]any{"web_search_requests": t.nSearch}
 	}
 	t.Emit("message_delta", map[string]any{
 		"type":  "message_delta",
@@ -415,3 +439,46 @@ func (t *Translator) fail(msg string) {
 		"error": map[string]any{"type": "api_error", "message": fmt.Sprintf("codex: %s", msg)},
 	})
 }
+
+// searchCall sends a finished web search as a server_tool_use block; its
+// result follows with the answer's sources.
+func (t *Translator) searchCall(itemID string, a *search.Action) {
+	query := a.Text()
+	if query == "" {
+		return
+	}
+	id, cb, input := search.ToolUse(itemID, query)
+	t.openBlock(itemID, "server_tool_use", cb)
+	t.delta(itemID, map[string]any{"type": "input_json_delta", "partial_json": input})
+	t.closeBlock(itemID)
+	t.searches = append(t.searches, search.NewCall(id, a))
+	t.nSearch++
+}
+
+// searchAnswer sends the answer that came after a search: the result blocks
+// with the sources it cites, then its text.
+func (t *Translator) searchAnswer(itemID string, parts []search.Part) {
+	text, sources := search.Answer(parts)
+	t.searchResults(sources)
+	if text == "" {
+		return
+	}
+	t.openBlock(itemID, "text", map[string]any{"type": "text", "text": ""})
+	t.delta(itemID, map[string]any{"type": "text_delta", "text": text})
+	t.closeBlock(itemID)
+}
+
+// searchResults sends a result block for every search still waiting for one,
+// each with the cited pages it looked at (search.Split).
+func (t *Translator) searchResults(sources []map[string]any) {
+	pages := search.Split(t.searches, sources)
+	for i, c := range t.searches {
+		key := c.ID + "/result"
+		t.openBlock(key, "web_search_tool_result", search.Result(c.ID, pages[i]))
+		t.closeBlock(key)
+	}
+	t.searches = nil
+}
+
+// Searches is how many web searches the backend ran for the response.
+func (t *Translator) Searches() int { return t.nSearch }

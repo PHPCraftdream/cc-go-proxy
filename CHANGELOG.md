@@ -9,6 +9,21 @@ history is kept in [docs/upstream-changelog.md](docs/upstream-changelog.md).
 
 ## [Unreleased]
 
+### Fixed
+- Claude Code's WebSearch works on the `codex` provider. ccgp used to drop the `web_search_20250305` server tool
+  without a word, so the model got a request with no search and answered "web search is not available" (and gave
+  links from memory), while the log showed a plain 200. Now the tool becomes the backend's own `web_search` (with the
+  allowed and blocked domains, and a forced choice of it), and the backend's searches and the sources its answer cites
+  come back as `server_tool_use` and `web_search_tool_result` blocks, the answer's text after them, with
+  `usage.server_tool_use.web_search_requests` counted. When the answer made several searches, each result holds the
+  cited pages that search looked at (the request asks the backend to name them), not all of them under the last. The log gets a line `web search [profile] model: the backend
+  ran N search(es)`. Other server tools (`bash_*`, `text_editor_*`, ...) are still left out of the request.
+
+### Added
+- A tool that ccgp leaves out of a request to the Codex backend (a server tool it has no counterpart for) is named in
+  the log, once per profile: `tool left out [profile] model: "advisor_20260301" has no counterpart on the Codex
+  backend`. Before, such a tool vanished without a trace and showed only as a model that said it was not available.
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed

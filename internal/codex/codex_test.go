@@ -65,7 +65,7 @@ func TestConvertRequest(t *testing.T) {
 	if req.Model != "gpt-5" || req.Reasoning.Effort != "high" || req.PromptCacheKey == "" {
 		t.Errorf("model=%q effort=%q cache=%q", req.Model, req.Reasoning.Effort, req.PromptCacheKey)
 	}
-	if len(req.Tools) != 1 || req.Tools[0].Name != "Read" {
+	if len(req.Tools) != 2 || req.Tools[0].Name != "Read" || req.Tools[1].Type != WebSearchType {
 		t.Errorf("tools = %+v", req.Tools)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PHPCraftdream/cc-go-proxy/internal/codex"
@@ -156,6 +157,9 @@ func logUpstreamEnd(ctx context.Context, tr *sse.Translator, trace *obs.Upstream
 	if tr.Failed != "" && ctx.Err() == nil {
 		obs.NoteBreak(tr.Failed, trace.PingClosed(end), false)
 	}
+	if n := tr.Searches(); n > 0 {
+		_, _ = fmt.Fprintf(shared.LogOut, "[%s] web search [%s] %s: the backend ran %d search(es)\n", end.Format("15:04:05"), profile, mapped, n)
+	}
 	what := "stream"
 	trace.Mu.Lock()
 	if trace.NonStream {
@@ -170,6 +174,23 @@ func logUpstreamEnd(ctx context.Context, tr *sse.Translator, trace *obs.Upstream
 			shared.JoinNonEmpty(notRetriedNote(tr.Sent()), trace.SilenceText(end), ids, trace.Summary(tr, end, bodyBytes)))
 	case trace.Slow(end):
 		rt.LogSlowStream(shared.LogOut, trace.Start, what, profile, mapped, shared.JoinNonEmpty(trace.Summary(tr, end, bodyBytes), ids))
+	}
+}
+
+// droppedSeen holds the left-out tools already reported, per profile, so a
+// client that sends one with every request is told once.
+var droppedSeen sync.Map
+
+// logDroppedTools says, once per profile and tool, that a server tool of the
+// request was left out: without it a dropped tool shows as a model that
+// answers "not available" with a 200.
+func logDroppedTools(profile, mapped string, dropped []string) {
+	for _, d := range dropped {
+		if _, seen := droppedSeen.LoadOrStore(profile+"\x00"+d, true); seen {
+			continue
+		}
+		_, _ = fmt.Fprintf(shared.LogOut, "[%s] tool left out [%s] %s: %q has no counterpart on the Codex backend\n",
+			time.Now().Format("15:04:05"), profile, mapped, d)
 	}
 }
 
@@ -233,6 +254,7 @@ func HandleCodexMessages(c *fiber.Ctx, cfg *config.Config, s *oauth.Session) err
 	if err != nil {
 		return shared.AnthropicError(c, fiber.StatusBadRequest, "invalid_request_error", err.Error())
 	}
+	logDroppedTools(cfg.Profile, probe.Model+" -> "+model, req.Dropped)
 	baseURL := ""
 	if pr := cfg.Providers[cfg.ProviderName]; pr != nil {
 		baseURL = pr.BaseURL
